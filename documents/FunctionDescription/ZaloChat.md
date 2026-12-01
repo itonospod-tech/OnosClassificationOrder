@@ -16,7 +16,8 @@ Từ nay quyền này gắn vào **danh sách trắng email**, hard-code trong m
 
 | Tài khoản | Vai trò |
 |---|---|
-| `tuankudo199@gmail.com` | Người duy nhất được đọc |
+| `tuankudo199@gmail.com` | Chủ hệ thống |
+| `admin@onosfactory.com` | Quản trị viên Onos (thêm 01/12/2026, chủ hệ thống duyệt) |
 | `automation@onosfactory.com` | Cron đồng bộ nhóm, tóm tắt, và đường gửi của AI agent |
 
 **Vì sao hard-code chứ không để env / `system_configs`:** để ở env hoặc DB thì ai
