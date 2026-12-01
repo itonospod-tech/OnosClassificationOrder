@@ -20,6 +20,7 @@ export const ZALO_ALLOWED_EMAILS: readonly string[] = [
   // Tài khoản automation: cron đồng bộ nhóm, tóm tắt, và đường gửi của AI agent.
   // Gỡ email này là mọi tự động hoá liên quan Zalo dừng chạy.
   'automation@onosfactory.com',
+  'admin@onosfactory.com',
 ];
 
 /**

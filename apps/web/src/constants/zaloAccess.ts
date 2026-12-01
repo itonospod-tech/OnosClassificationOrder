@@ -8,7 +8,7 @@
  * Hai nơi phải sửa cùng lúc khi đổi danh sách. Sửa mỗi ở đây là giấu menu
  * nhưng API vẫn mở; sửa mỗi ở backend là menu hiện rồi bấm vào báo lỗi.
  */
-export const ZALO_ALLOWED_EMAILS: readonly string[] = ['tuankudo199@gmail.com', 'automation@onosfactory.com'];
+export const ZALO_ALLOWED_EMAILS: readonly string[] = ['tuankudo199@gmail.com', 'automation@onosfactory.com', 'admin@onosfactory.com'];
 
 export function duocTruyCapZalo(email?: string | null): boolean {
   const e = String(email ?? '').trim().toLowerCase();
