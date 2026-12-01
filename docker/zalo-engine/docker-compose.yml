@@ -12,7 +12,7 @@
 # Chạy:  cd docker/zalo-engine && docker compose up -d     (cần ./.env, xem .env.example)
 services:
   zalo-engine:
-    image: ghcr.io/zero-126/zalo-engine@sha256:031ac8efb397c39d960b2aa03625ce992508f031b7364726c6559d9a887b4eb6
+    image: ghcr.io/zero-126/zalo-engine@sha256:c3a669b1211fd0c566b1f03b05f5d65bb7a682a0048b1cd83dd48f4490359b62
     container_name: onos-zalo-engine
     restart: unless-stopped
     environment:
