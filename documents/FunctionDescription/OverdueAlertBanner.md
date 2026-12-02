@@ -1,16 +1,16 @@
 # Overdue Alert Banner (Banner đỏ quá hạn 2 ngày) — Function Description
 
-> **Đổi hình hài 05/10/2026:** banner đỏ toàn cục KHÔNG còn là một dải ngang dưới Header (ăn ~40px chiều cao mọi trang). Nó thành **chip đỏ trong Header** ("⚠ 16 quá hạn" — tổng chưa soát + chưa gán + designer chưa xong), bấm mở popover giữ NGUYÊN nội dung cũ: tiêu đề ngày, link "N đơn chưa soát tool", link "N đơn chưa gán designer", link "N đơn thiết kế chưa xong" kèm tên + số từng designer. Vẫn KHÔNG tắt được, vẫn luôn hiện, vẫn đỏ, cùng quyền xem (`OVERDUE_ROLES`). Component `OverdueAlertBanner.tsx` (giữ tên file/export), gắn trong `components/header/index.tsx` thay vì `MainLayout.tsx` — nhớ nó từng bị gỡ nhầm 07/09 và gắn lại 10/09: phải luôn gắn ở một chỗ của khung chung.
+> **Đổi hình hài 05/10/2026:** banner đỏ toàn cục KHÔNG còn là một dải ngang dưới Header (ăn ~40px chiều cao mọi trang). Nó thành **chip đỏ trong Header** ("⚠ 16 quá hạn" — tổng chưa soát + chưa gán + designer chưa xong), bấm mở popover (controlled — tự đóng khi bấm một link trong đó hoặc khi đổi trang, kể cả link tới trang đang mở; PR #77 debt D7, 23/11/2026) giữ NGUYÊN nội dung cũ: tiêu đề ngày, link "N đơn chưa soát tool", link "N đơn chưa gán designer", link "N đơn thiết kế chưa xong" kèm tên + số từng designer. Vẫn KHÔNG tắt được, vẫn luôn hiện, vẫn đỏ, cùng quyền xem (`OVERDUE_ROLES`). Component `OverdueAlertBanner.tsx` (giữ tên file/export), gắn trong `components/header/index.tsx` thay vì `MainLayout.tsx` — nhớ nó từng bị gỡ nhầm 07/09 và gắn lại 10/09: phải luôn gắn ở một chỗ của khung chung.
 
 
-> **File FE:** `apps/web/src/components/common/OverdueAlertBanner.tsx`, gắn trong `apps/web/src/layouts/mainLayout/MainLayout.tsx` (giữa `<Header/>` và `<main/>`)
+> **File FE:** `apps/web/src/components/common/OverdueAlertBanner.tsx`, gắn trong `apps/web/src/components/header/index.tsx` (chip trong Header từ 05/10/2026; `MainLayout.tsx` chỉ còn comment)
 > **File BE:** `apps/api/src/modules/designer/designer-stats.service.ts` → `getOverdueAlert()`, `designer-stats.controller.ts`
 > **Route:** không có route riêng — banner hiện trên MỌI trang `/adm` + `/ffm`
 > **API:** `GET /v1/designer/overdue-alert`
 
 ## 0. Trạng thái (10/09/2026)
 
-Banner **ĐÃ GẮN LẠI** vào `MainLayout.tsx` ngày 10/09/2026 theo yêu cầu user (từng bị gỡ 07/09/2026 khi chuyển sang khung cố định sidebar/header đứng yên). Trong khung cố định, banner nằm giữa Header và `<main>` với `shrink-0` — đứng yên cùng header, chỉ nội dung `<main>` cuộn.
+(Lịch sử) Banner **ĐÃ GẮN LẠI** vào `MainLayout.tsx` ngày 10/09/2026 theo yêu cầu user (từng bị gỡ 07/09/2026 khi chuyển sang khung cố định sidebar/header đứng yên). Trong khung cố định, banner nằm giữa Header và `<main>` với `shrink-0` — đứng yên cùng header, chỉ nội dung `<main>` cuộn.
 
 ## 1. Overview
 
@@ -70,9 +70,9 @@ OverdueAlertZod = {
   icon `AlertTriangle` (lucide) `animate-pulse`, title UPPERCASE in đậm; các
   segment cách nhau dấu `•`, tên designer dạng `(Hùng 4 · Lan 3)`. i18n
   namespace `layout` (`overdueAlert.*`, đủ cả `vi`/`en`).
-- Gắn trong `MainLayout.tsx` **giữa `<Header/>` và `<main/>`** — `<main>` là
-  vùng cuộn (`overflow-auto`) nên banner đứng yên, luôn trong tầm mắt, không
-  bị cuộn mất; không có nút đóng.
+- Gắn trong **Header** (`components/header/index.tsx`) dưới dạng chip — header
+  đứng yên nên chip luôn trong tầm mắt, không bị cuộn mất; không có nút đóng.
+  (Trước 05/10/2026: dải ngang trong `MainLayout.tsx` giữa `<Header/>` và `<main/>`.)
 - Role gate FE `OVERDUE_ROLES` (mirror BE): SuperAdmin, Admin, Manager,
   SupportManager, Support, DesignerLeader, Designer. Role ngoài danh sách
   (Fulfillment, Accountant…) không fetch, không thấy gì.

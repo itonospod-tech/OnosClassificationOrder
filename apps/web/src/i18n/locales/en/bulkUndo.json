@@ -30,7 +30,8 @@
   "status": {
     "restore": "Will restore",
     "restored": "Restored",
-    "skip": "Skipped"
+    "skip": "Skipped",
+    "logMissing": "log missing"
   },
   "skip": {
     "title": "Skipped",
@@ -55,9 +56,11 @@
     "reasonPlaceholder": "Reason (required, ≥10 characters) — e.g. undo of the mistaken edit of 05/10 by Admin User",
     "confirm": "Type {{count}} to confirm",
     "button": "Undo {{count}} orders",
-    "next": "Preview the next batch"
+    "next": "Preview the next batch",
+    "reasonTooShort": "The reason needs at least 10 characters — {{left}} more."
   },
   "result": {
-    "done": "Restored {{restored}} orders, skipped {{skipped}}."
+    "done": "Restored {{restored}} orders, skipped {{skipped}}.",
+    "logMissing": "{{count}} orders were restored but their restore log rows could NOT be written. The orders are correct; ask tech to check the API log."
   }
 }

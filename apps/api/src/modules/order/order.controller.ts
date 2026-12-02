@@ -1316,13 +1316,26 @@ export class OrderController {
   }
 
   @Get(':id/logs')
-  // Lịch sử đơn cho MỌI user đã đăng nhập xem (roles rỗng → RolesGuard pass).
+  // Lịch sử đơn cho MỌI user đã đăng nhập xem (roles rỗng → RolesGuard pass) — trừ Designer (chỉ đơn mình
+  // đang giữ) và Fulfillment (chỉ đơn xưởng mình, hiện tại hoặc gốc), cùng luật `GET /orders/:id` (PR #77 bug 6
+  // + debt D13). Dòng log giá bị loại cho role ẩn giá.
   @Auth([])
   @ApiOperation({ summary: 'List audit log entries for an order (Phase 3)' })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: GetOrderLogsResDto })
-  async getLogs(@Param('id') id: string, @Query() dto: GetOrderLogsDto): Promise<GetOrderLogsResDto> {
-    return this.orderService.getLogs(id, dto);
+  async getLogs(
+    @Param('id') id: string,
+    @Query() dto: GetOrderLogsDto,
+    @AuthUser() user: UserDocument,
+  ): Promise<GetOrderLogsResDto> {
+    this.logger.info({ message: JSON.stringify({ method: 'GET', url: `/orders/${id}/logs`, userId: user?._id }) });
+    return this.orderService.getLogs(
+      id,
+      dto,
+      user?.role?.name,
+      user?._id ? String(user._id) : undefined,
+      user?.factoryId ? String(user.factoryId) : undefined,
+    );
   }
 
   // Public — không cần JWT, để tool ngoài duyệt thiết kế gọi trực tiếp. Trả về
@@ -1481,9 +1494,14 @@ export class OrderController {
     @Param('id') id: string,
     @AuthUser() user: UserDocument,
   ): Promise<{ success: true; data: unknown }> {
-    // KHÔNG truyền factoryId — getOrderById chỉ scope theo Designer (assignee),
-    // không khóa xưởng (tham số thừa trước đây bị JS bỏ qua, giữ nguyên hành vi).
-    return this.orderService.getOrderById(id, user?.role?.name, user?._id ? String(user._id) : undefined);
+    // Designer: đơn mình giữ; Fulfillment: đơn xưởng mình (hiện tại hoặc gốc) — PR #77 debt D13, cùng luật
+    // trang quét mã. Role khác không đổi.
+    return this.orderService.getOrderById(
+      id,
+      user?.role?.name,
+      user?._id ? String(user._id) : undefined,
+      user?.factoryId ? String(user.factoryId) : undefined,
+    );
   }
 
   @Delete(':id')

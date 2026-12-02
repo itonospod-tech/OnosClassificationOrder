@@ -123,17 +123,29 @@ export class BulkUndoService {
           continue;
         }
         // Tagged with the incident (`undoOf`): the other group's undo of the same incident must not read them as a later edit.
-        await this.orderLogService.writeMany(restoreLogRows(dto.group, plan, w).map((r) => ({ orderId: id, ...r, ctx })));
-        rows.push({ orderId: id, productionId, status: 'restored', changes: plan.changes });
+        const logged = await this.orderLogService.writeMany(restoreLogRows(dto.group, plan, w).map((r) => ({ orderId: id, ...r, ctx })));
+        // The state is restored either way (that is what matters); a missing audit row is reported, never silent.
+        if (logged === false) {
+          this.logger.error({ message: JSON.stringify({ bulkUndo: dto.group, orderId: id, productionId, error: 'restore log rows not written' }) });
+        }
+        rows.push({ orderId: id, productionId, status: 'restored', changes: plan.changes, ...(logged === false ? { logMissing: true } : {}) });
       }
     } finally {
       this.running = false;
     }
     const restored = rows.filter((r) => r.status === 'restored').length;
+    const logMissing = rows.filter((r) => r.logMissing).length;
     this.logger.info({
-      message: JSON.stringify({ bulkUndo: dto.group, actor: dto.actor, from: dto.from, to: dto.to, reason: dto.reason, restored, skipped: rows.length - restored, by: ctx?.user?._id }),
+      message: JSON.stringify({ bulkUndo: dto.group, actor: dto.actor, from: dto.from, to: dto.to, reason: dto.reason, restored, skipped: rows.length - restored, logMissing, by: ctx?.user?._id }),
     });
-    return { affected: rows.length, restorable: restored, skipped: rows.length - restored, rows, userNames: await this.userNames(rows) };
+    return {
+      affected: rows.length,
+      restorable: restored,
+      skipped: rows.length - restored,
+      ...(logMissing ? { logMissing } : {}),
+      rows,
+      userNames: await this.userNames(rows),
+    };
   }
 
   /** Names for the assignee ids in the rows, so the before/after file reads "who", not an id. */

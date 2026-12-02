@@ -459,6 +459,9 @@ function PreviewDialog({ ids, includeAwaitingReview, onClose, onDone }: PreviewD
             <label className="block space-y-1">
               <span className="font-medium">{t('preview.reason')}</span>
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('preview.reasonPlaceholder')} rows={2} maxLength={500} />
+              {reason.trim().length > 0 && reason.trim().length < 10 && (
+                <span className="text-xs text-tone-danger">{t('preview.reasonTooShort', { left: 10 - reason.trim().length })}</span>
+              )}
             </label>
             <label className="block space-y-1">
               <span className="font-medium">{t('preview.confirm', { count: n })}</span>

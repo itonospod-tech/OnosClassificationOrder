@@ -5,7 +5,6 @@
 import { expect, test } from '@playwright/test';
 
 import { call } from '../support/api';
-import { knownBug } from '../support/known';
 import { ago, logRow, seedLogs, seedOrder, user } from '../support/seed';
 import { loginAs } from '../support/ui';
 
@@ -42,12 +41,13 @@ test('designer: wallet / undo / tool-queue-return are not in the menu and their 
   await expect(page).not.toHaveURL(/\/adm\/wallets/);
   await expect(page.getByRole('heading', { name: 'Seller wallets' })).toHaveCount(0);
 
+  // Both pages are refused by the route guard itself (PR #77 debt D7: `pageOnlyForRoles`), before the page renders.
   await page.goto('/adm/bulk-undo');
-  await expect(page.getByText('Only SuperAdmin can use this page.')).toBeVisible();
+  await expect(page.getByText('You do not have access to this page')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview' })).toHaveCount(0);
 
   await page.goto('/adm/tool-queue-return');
-  await expect(page.getByText('SuperAdmin only.')).toBeVisible();
+  await expect(page.getByText('You do not have access to this page')).toBeVisible();
 
   // The server says no as well (the screen is only the second lock).
   const now = Date.now();
@@ -80,8 +80,7 @@ test('designer: the order history tab shows no baseCost values (bug 6)', async (
   await row.getByRole('button', { name: 'History' }).click();
   const dialog = page.getByRole('dialog', { name: `Change history — ${mine.productionId}` });
   await expect(dialog.getByText(/\d+ entries/)).toBeVisible();
-  // known bug present on main, not fixed in release 07/11 — the history must open first.
-  knownBug();
+  // Was a known bug (bug 6), fixed by PR #77 debt D13: the price rows are dropped for price-hidden roles.
   await expect(dialog).not.toContainText('baseCost');
   await expect(dialog).not.toContainText('5.09');
 });
@@ -105,7 +104,6 @@ test("designer: another designer's order — its history must be blocked too (bu
   const others = await seedAssigned('designer2');
   const token = await loginAs(page, 'designer');
   const logs = await call(token, 'GET', `/orders/${others._id}/logs`);
-  // known bug present on main, not fixed in release 07/11
-  knownBug();
+  // Was a known bug (bug 6), fixed by PR #77 debt D13: same ownership rule as the order detail.
   expect(logs.status, 'history of an order that is not yours').toBe(403);
 });

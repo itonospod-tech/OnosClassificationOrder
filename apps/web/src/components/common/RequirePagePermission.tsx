@@ -5,7 +5,9 @@ import { ShieldOff } from 'lucide-react';
 
 import { PATHS } from '@/constants/paths';
 
-import { buildPagePermissionMap } from '@/components/sidebar/Sidebar';
+import { useAuthStore } from '@/store/authStore';
+
+import { buildPagePermissionMap, pageOnlyForRoles } from '@/components/sidebar/Sidebar';
 import { Button } from '@/components/ui/button';
 
 import { usePermission } from '@/hooks/usePermission';
@@ -22,16 +24,20 @@ import { usePermission } from '@/hooks/usePermission';
  * này chỉ để triệu chứng không lọt tới người dùng khi hai nguồn quyền lệch nhau.
  *
  * Mã quyền của trang tra từ CHÍNH cây menu (`buildPagePermissionMap`) — trang
- * không khai mã quyền thì CHO VÀO, giữ nguyên hành vi cũ.
+ * không khai mã quyền thì CHO VÀO, giữ nguyên hành vi cũ. Vài trang chỉ-URL dành
+ * riêng cho ROLE (`pageOnlyForRoles` — Trả đơn về tool, Hoàn tác) chặn theo role.
  */
 export function RequirePagePermission({ path, children }: { path: string; children: React.ReactNode }) {
   const { t } = useTranslation('layout');
   const { has } = usePermission();
   const navigate = useNavigate();
 
-  const requiredPerm = useMemo(() => buildPagePermissionMap(t).get(path), [t, path]);
+  const roleName = useAuthStore((s) => s.profile?.role?.name as string | undefined);
 
-  if (requiredPerm && !has(requiredPerm)) {
+  const requiredPerm = useMemo(() => buildPagePermissionMap(t).get(path), [t, path]);
+  const onlyRoles = pageOnlyForRoles(path);
+
+  if ((requiredPerm && !has(requiredPerm)) || (onlyRoles && (!roleName || !onlyRoles.includes(roleName)))) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-destructive/10">

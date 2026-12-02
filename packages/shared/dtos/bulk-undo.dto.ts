@@ -41,6 +41,8 @@ export const BulkUndoRowZod = z.object({
   status: z.enum(['restore', 'skip', 'restored']),
   reason: z.enum(BULK_UNDO_SKIP_REASONS).optional(),
   changes: z.array(BulkUndoChangeZod),
+  /** `restored` only: the order was restored but its `restore` log rows could not be written. */
+  logMissing: z.boolean().optional(),
 });
 export type BulkUndoRow = z.infer<typeof BulkUndoRowZod>;
 export const BulkUndoResultZod = z.object({
@@ -48,6 +50,8 @@ export const BulkUndoResultZod = z.object({
   affected: z.number(),
   restorable: z.number(),
   skipped: z.number(),
+  /** Run only, set when > 0: restored orders whose `restore` log rows could not be written. */
+  logMissing: z.number().optional(),
   rows: z.array(BulkUndoRowZod),
   /** Display names of the user ids appearing as assignee values (for the before/after file). */
   userNames: z.record(z.string()),

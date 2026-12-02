@@ -499,7 +499,8 @@
       "factory": "Xưởng · Vải · Máy",
       "print": "Trạng thái in",
       "productionError": "Lỗi xưởng",
-      "assignee": "Người thực hiện"
+      "assignee": "Người thực hiện",
+      "status": "Trạng thái"
     },
     "short": {
       "priority": "Ưu tiên",

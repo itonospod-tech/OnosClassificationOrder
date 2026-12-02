@@ -76,8 +76,17 @@ Environment switches:
   factory `E2E` (created through `POST /factories`), product config `E2ETEE` with one variation.
 - `support/` — `env` (ports, DB name, accounts), `db` (Mongo, only for seeding state without an API and for
   assertions), `api` (real HTTP), `seed` (orders / order-log rows / sellers in the app's own shapes),
-  `ui` (login through the form), `known` (`knownBug()` = expected failure).
-- `tests/` — `wallet`, `bulk-undo`, `tool-queue-return`, `permissions-price`, `release-ui`, `mobile`.
+  `ui` (login through the form), `known` (`knownBug()` = expected failure), `workers` (the Fulfillment user of
+  each (factory, stage) + the second factory `E2EB` — ONE helper for every spec: the API allows one active worker
+  per (factory, stage), index `unique_factory_fulfillment_stage`, so a spec seeding its own worker for a pair
+  another spec already holds fails with E11000 when the suite runs in one pass).
+- `tests/` — `wallet`, `bulk-undo`, `tool-queue-return`, `permissions-price`, `release-ui`, `mobile`,
+  `sidebar-match`, `flat-table-date-window`, `order-log-impersonator`, and the core flows through the real API
+  (titles tagged `@api` open no browser, re-run against another build with `-g @api`):
+  - `core-designer` — assign → designer kanban → start/complete (+ fulfillment entry) → rework → redo → unassign;
+  - `core-fulfillment` — the 6-stage state machine, worker scope (other stage / other factory → 403), hold;
+  - `core-orders` — order list filters / visibility per role, bulk field + bulk hold, classic list page;
+  - `core-hub-counts` — hub order numbers (counts / stats) against the list.
 
 Actions under test go through the browser or the real API (incidents are real `PATCH /orders/bulk-field`
 calls, so cascades and logs are genuine). Lost connections are simulated with `page.route`: the request

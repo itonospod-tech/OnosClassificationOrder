@@ -1,12 +1,6 @@
 import { nextWalletRequestAttempt, type WalletRequestAttempt, type WalletRequestInput } from 'shared';
 
 /**
- * Known bug (expected to fail). `STRICT_KNOWN=1` runs it as a normal test, to read the exact failure it hits
- * and check it fails for the right reason. Flip to `it` once the bug is fixed.
- */
-const itKnown = process.env.STRICT_KNOWN ? it : it.failing;
-
-/**
  * Idempotency key of the staff money dialog (`apps/web/.../WalletActionDialog.tsx`, rule extracted to
  * `packages/shared/client/wallet-request-key.ts`). apps/web has no test runner, so it is pinned here.
  *
@@ -61,11 +55,20 @@ describe('wallet dialog idempotency key', () => {
     expect(b).not.toBe(a);
   });
 
-  // known bug present on main, not fixed in release 07/11 — flip to it() when fixed
-  itKnown('A → B → A: going back to the first amount reuses the FIRST key (bug 1: it minted a third key)', () => {
+  // Was a known bug (bug 1), fixed by PR #77 debt D13.
+  it('A → B → A: going back to the first amount reuses the FIRST key (bug 1: it minted a third key)', () => {
     const press = dialog();
     const a = press(adjust(500)); // written, response lost
     press(adjust(600)); // never reached the server
     expect(press(adjust(500))).toBe(a);
+  });
+
+  it('A → B → A → B: each amount keeps its own key for the whole dialog', () => {
+    const press = dialog();
+    const a = press(adjust(500));
+    const b = press(adjust(600));
+    expect(press(adjust(500))).toBe(a);
+    expect(press(adjust(600))).toBe(b);
+    expect(a).not.toBe(b);
   });
 });

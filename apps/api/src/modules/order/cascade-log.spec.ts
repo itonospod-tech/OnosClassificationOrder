@@ -86,3 +86,44 @@ describe('a tool note change that wipes the stages logs a snapshot of them', () 
     expect(rows.map((r) => r.field)).toEqual(['toolResultNote']);
   });
 });
+
+/** D11 (PR #77 debt): an unassign resets the designer time too, and logs it so the bulk undo can restore it. */
+it('bulk unassign resets designerFirstStartedAt / designerWorkMs and logs their old values', async () => {
+  const rows: Array<Record<string, unknown>> = [];
+  let patch: Record<string, unknown> | undefined;
+  const started = new Date('2026-11-20T03:00:00Z');
+  const svc = Object.create(OrderService.prototype) as unknown as Record<string, unknown> & { bulkUpdateField: OrderService['bulkUpdateField'] };
+  svc.orderModel = {
+    find: () => ({ lean: () => Promise.resolve([{ _id: 'A', assignee: 'HUONG', designerStatus: DesignerStatus.Done, designerFirstStartedAt: started, designerWorkMs: 600_000 }]) }),
+    updateMany: (_f: unknown, u: { $set: Record<string, unknown> }) => {
+      patch = u.$set;
+      return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
+    },
+  };
+  svc.orderLogService = { writeMany: (r: Array<Record<string, unknown>>) => rows.push(...r) };
+  svc.invalidateListCache = () => Promise.resolve();
+  await svc.bulkUpdateField({ ids: ['A'], field: 'assignee', value: null } as never, RoleType.SuperAdmin);
+
+  // 0, never null: the designer's next "complete" does `$inc designerWorkMs`, which Mongo refuses on null.
+  expect(patch).toMatchObject({ designerFirstStartedAt: null, designerWorkMs: 0 });
+  expect(rows.map((r) => [r.field, r.before, r.after])).toEqual(
+    expect.arrayContaining([
+      ['designerFirstStartedAt', started, null],
+      ['designerWorkMs', 600_000, 0],
+    ]),
+  );
+});
+
+it('bulk unassign of an order never worked on logs no designerWorkMs row (missing → 0 is not a change)', async () => {
+  const rows: Array<Record<string, unknown>> = [];
+  const svc = Object.create(OrderService.prototype) as unknown as Record<string, unknown> & { bulkUpdateField: OrderService['bulkUpdateField'] };
+  svc.orderModel = {
+    find: () => ({ lean: () => Promise.resolve([{ _id: 'B', assignee: 'HUONG', designerStatus: DesignerStatus.Assigned }]) }),
+    updateMany: () => Promise.resolve({ matchedCount: 1, modifiedCount: 1 }),
+  };
+  svc.orderLogService = { writeMany: (r: Array<Record<string, unknown>>) => rows.push(...r) };
+  svc.invalidateListCache = () => Promise.resolve();
+  await svc.bulkUpdateField({ ids: ['B'], field: 'assignee', value: null } as never, RoleType.SuperAdmin);
+  expect(rows.map((r) => r.field)).not.toContain('designerWorkMs');
+  expect(rows.map((r) => r.field)).not.toContain('designerFirstStartedAt');
+});

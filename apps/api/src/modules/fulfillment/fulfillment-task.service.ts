@@ -219,6 +219,15 @@ export class FulfillmentTaskService {
     const autoPack = getFactoryAutoPackSync(this.orderModel.db, factoryId);
     const toolCheckRework = getFactoryToolCheckReworkSync(this.orderModel.db, factoryId);
 
+    // "Soát tool" from the kanban = the same error report the table writes (code, marker, counter, logs).
+    const toolCheckReport =
+      body.action === FulfillmentTransitionAction.ReworkBack &&
+      body.target === 'tool-check' &&
+      canSendBackToToolCheck(toolCheckRework, body.stage) &&
+      body.reason?.trim()
+        ? await this.orderService.buildToolCheckReport(order, body.reason.trim(), { ...ctx, user })
+        : undefined;
+
     const plan = this.resolveTransition({
       stage: body.stage,
       action: body.action,
@@ -231,6 +240,7 @@ export class FulfillmentTaskService {
       flowType,
       autoPack,
       toolCheckRework,
+      toolCheckReport,
     });
 
     // Build atomic update — patch all stage state + timeline + top-level
@@ -259,6 +269,13 @@ export class FulfillmentTaskService {
         after: body.reason,
         ctx: { ...ctx, user },
       });
+      if (toolCheckReport) {
+        // Same fire-and-forget as the table path (setProductionError); a failed write is reported with the order id.
+        void this.orderLogService.writeMany(toolCheckReport.logRows).then((ok) => {
+          if (!ok) console.error(JSON.stringify({ scope: 'tool-check-report-log', orderId, error: 'order-log rows not written' }));
+        });
+        void this.orderService.invalidateListCache();
+      }
     } else {
       void this.orderLogService.write({
         orderId,
@@ -448,6 +465,8 @@ export class FulfillmentTaskService {
     autoPack?: boolean;
     /** `FactoryEntity.allowToolCheckRework` — Print may send the order back to Support. */
     toolCheckRework?: boolean;
+    /** Error fields of the "Soát tool" target (`OrderService.buildToolCheckReport`). */
+    toolCheckReport?: { set: Record<string, unknown>; inc: Record<string, number> };
   }): {
     nextStatus: FulfillmentStageStatus;
     patch: Record<string, unknown>;
@@ -618,17 +637,16 @@ export class FulfillmentTaskService {
         if (reporterDelta > 0) inc[`fulfillmentStages.${stage}.workMs`] = reporterDelta;
 
         if (target === 'tool-check') {
-          // Send back to Support ("Soát tool"). Same marker the table cell writes
-          // (`productionErrorSource='tool-check'` + `toolResultNote='error'`), so the
+          // Send back to Support ("Soát tool"). Same error report the table writes for a
+          // tool-check code (`OrderService.buildToolCheckReport`: code, marker
+          // `productionErrorSource='tool-check'` + `toolResultNote='error'`, counter), so the
           // Support list, badge and Telegram line see it; the order stays at this
           // (Print) stage as "waiting back" until Support clears it.
-          if (!canSendBackToToolCheck(input.toolCheckRework, stage)) {
+          if (!canSendBackToToolCheck(input.toolCheckRework, stage) || !input.toolCheckReport) {
             throw new BadRequestException('Đích "Soát tool" chưa được bật cho công đoạn/xưởng này.');
           }
-          set.toolResultNote = 'error';
-          set.productionErrorSource = 'tool-check';
-          set.productionErrorNote = reason;
-          set.readyForFulfill = false;
+          Object.assign(set, input.toolCheckReport.set);
+          for (const [k, v] of Object.entries(input.toolCheckReport.inc)) inc[k] = (inc[k] ?? 0) + v;
           return {
             nextStatus: FulfillmentStageStatus.Waiting,
             reworkTarget: 'tool-check',

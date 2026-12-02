@@ -147,6 +147,7 @@ import {
   HOLD_REASON_WAITING_ADDRESS,
   HOLD_REASON_WAITING_DESIGN,
   HoldSource,
+  isPriceHiddenRole,
   isSystemOnlyPriority,
   isVariationColorLabel,
   LIFECYCLE_STAGE_KEYS,
@@ -156,6 +157,7 @@ import {
   ORDER_PRIORITIES_SETTABLE,
   OrderPriority,
   parseProductionIdFromCuttingFilename,
+  PRICE_FIELD_KEYS,
   PRODUCT_LINE_WINDOW_DAYS,
   PRODUCT_LINES,
   PRODUCT_PRINT_AREA_LABEL_MAP,
@@ -227,9 +229,9 @@ import {
   type OrderLogFinder,
   runToolQueueReturn,
   type ToolQueueDoc,
-  type ToolQueueReviewGate,
   toolQueueReturnEligibility,
   toolQueueReturnWriteFilter,
+  type ToolQueueReviewGate,
   toolQueueStalled,
 } from './tool-queue-return.logic';
 
@@ -337,8 +339,20 @@ function buildFulfillmentEntrySet(): Record<string, unknown> {
  * Side-effect fields an edit may change besides the edited one; they get their own order-log row
  * (Orders.md §27 — an unlogged cascade cannot be undone from the log).
  */
-const CASCADE_LOGGED_FIELDS = ['designerStatus', 'currentFulfillmentStage', 'readyForFulfill'] as const;
+/** workshop_config production_error row the Print kanban's "Soát tool" writes (seed: "Thiếu file để in"). */
+const TOOL_CHECK_DEFAULT_ERROR_CODE = 'tool-missing-file';
+// `designerFirstStartedAt` / `designerWorkMs`: reset by an unassign (PR #77 debt D11) — logged so the bulk undo can put them back.
+const CASCADE_LOGGED_FIELDS = [
+  'designerStatus',
+  'currentFulfillmentStage',
+  'readyForFulfill',
+  'designerFirstStartedAt',
+  'designerWorkMs',
+] as const;
 const sameLogValue = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null) || ((a ?? '') === '' && (b ?? '') === '');
+/** Cascade rows: `designerWorkMs` missing / null / 0 are the same "no time" (an unassign writes 0). */
+const sameCascadeValue = (k: string, a: unknown, b: unknown): boolean =>
+  k === 'designerWorkMs' ? ((a as number) || 0) === ((b as number) || 0) : sameLogValue(a, b);
 
 /** Field workshop có schema array thay vì string đơn. */
 const MULTI_VALUE_FIELDS: OrderWorkshopField[] = ['errorFile'];
@@ -1167,6 +1181,50 @@ export class OrderService implements OnModuleInit {
   private canReworkBackToSupport(before: unknown): boolean {
     const b = before as { productionErrorSource?: string; toolResultNote?: string };
     return !(b.productionErrorSource === 'tool-check' && b.toolResultNote === 'error');
+  }
+
+  /**
+   * Error bookkeeping of a "back to Support" report (`errorSource='tool-check'`) for the Print kanban's
+   * rework-back (`FulfillmentTaskService`, target 'tool-check'), mirroring what the table writes through
+   * `setProductionError` / `updateField('productionError')` for a tool-check code: the error code (the
+   * workshop_config tool-check row, "Thiếu file để in"), the marker (source + note 'error'), the error
+   * counter and its first-error stamp, and the 3 order-log rows. The caller owns the stage + timeline part.
+   *
+   * Refuses (400) an order already waiting for Support (the marker is set): pressing twice must not count
+   * the error twice — same rule `canReworkBackToSupport` applies to the table.
+   */
+  async buildToolCheckReport(
+    before: unknown,
+    reason: string,
+    ctx?: AuditContext,
+  ): Promise<{
+    set: Record<string, unknown>;
+    inc: Record<string, number>;
+    logRows: Array<{ orderId: string; action: 'update'; field: string; before: unknown; after: unknown; ctx?: AuditContext }>;
+  }> {
+    if (!this.canReworkBackToSupport(before)) {
+      throw new BadRequestException('Đơn đang chờ Support soát lại — không báo "Soát tool" thêm lần nữa.');
+    }
+    const b = before as { _id?: unknown; productionError?: string | null; productionErrorSource?: string | null; productionErrorNote?: string | null; productionFirstErrorAt?: Date | null };
+    const cfgs = await this.workshopConfigRepository.findAll({ category: WorkshopConfigCategory.ProductionError, errorSource: 'tool-check' });
+    const rows = ((cfgs as unknown as Array<{ code?: string; order?: number; isActive?: boolean }>) ?? []).filter((c) => c.code && c.isActive !== false);
+    const code = (rows.find((c) => c.code === TOOL_CHECK_DEFAULT_ERROR_CODE) ?? [...rows].sort((x, y) => (x.order ?? 0) - (y.order ?? 0))[0])?.code;
+    const set: Record<string, unknown> = {
+      productionErrorSource: 'tool-check',
+      productionErrorNote: reason,
+      toolResultNote: 'error',
+      readyForFulfill: false,
+      errorResolvedAt: null,
+    };
+    if (code) set.productionError = code;
+    if (!b.productionFirstErrorAt) set.productionFirstErrorAt = new Date();
+    const orderId = String(b._id);
+    const logRows = [
+      ...(code ? [{ orderId, action: 'update' as const, field: 'productionError', before: b.productionError ?? null, after: code, ctx }] : []),
+      { orderId, action: 'update' as const, field: 'productionErrorSource', before: b.productionErrorSource ?? null, after: 'tool-check', ctx },
+      { orderId, action: 'update' as const, field: 'productionErrorNote', before: b.productionErrorNote ?? null, after: reason, ctx },
+    ];
+    return { set, inc: { productionErrorCount: 1 }, logRows };
   }
 
   private buildDesignerReworkBackFromError(
@@ -6940,6 +6998,9 @@ export class OrderService implements OnModuleInit {
         patch.designerReworkAt = null;
         patch.designerRejectedReason = null;
         patch.designerReworkCount = 0;
+        // Time spent belongs to the designer who did it: the next one starts from zero (like the hand-over flow).
+        patch.designerFirstStartedAt = null;
+        patch.designerWorkMs = 0; // 0, not null: designer complete does `$inc designerWorkMs` (Mongo refuses $inc on null)
       }
     }
 
@@ -7106,7 +7167,7 @@ export class OrderService implements OnModuleInit {
     // depend on reconstruction (Orders.md §27).
     const beforeRec = before as unknown as Record<string, unknown>;
     const cascadeRows = CASCADE_LOGGED_FIELDS.filter(
-      (k) => k in patch && !(k === 'designerStatus' && autoReworkApplied) && !sameLogValue(beforeRec[k], patch[k]),
+      (k) => k in patch && !(k === 'designerStatus' && autoReworkApplied) && !sameCascadeValue(k, beforeRec[k], patch[k]),
     ).map((k) => ({ orderId: id, action: 'update' as const, field: k as string, before: beforeRec[k] ?? null, after: patch[k] ?? null, ctx }));
     // The stage wipe keeps the only copy of the stage state (waitingAt, reworkAt, status): log it whole.
     if (wipedStages && Object.keys(wipedStages).length > 0) {
@@ -7232,6 +7293,8 @@ export class OrderService implements OnModuleInit {
         patch.designerReworkAt = null;
         patch.designerRejectedReason = null;
         patch.designerReworkCount = 0;
+        patch.designerFirstStartedAt = null;
+        patch.designerWorkMs = 0; // 0, not null: designer complete does `$inc designerWorkMs` (Mongo refuses $inc on null)
       }
     }
 
@@ -7263,7 +7326,7 @@ export class OrderService implements OnModuleInit {
             : [{ orderId, action: 'bulk_update', field: dto.field, before: d[dto.field] ?? null, after: normalized, ctx }];
         // Cascades of this bulk edit (e.g. unassigning resets designerStatus) are logged too.
         for (const k of CASCADE_LOGGED_FIELDS) {
-          if (k in patch && !sameLogValue(d[k], patch[k])) {
+          if (k in patch && !sameCascadeValue(k, d[k], patch[k])) {
             rows.push({ orderId, action: 'bulk_update', field: k, before: d[k] ?? null, after: patch[k] ?? null, ctx });
           }
         }
@@ -7671,7 +7734,28 @@ export class OrderService implements OnModuleInit {
    * Single-order fetch cho detail dialog. Designer (sub) chỉ get được task
    * có `assignee = user._id`. Roles khác (Admin/Leader/...) bypass.
    */
-  async getOrderById(id: string, roleName?: RoleType, userId?: string): Promise<{ success: true; data: unknown }> {
+  /**
+   * Who may read ONE order (detail + its history, PR #77 debt D13): Designer — only an order they hold;
+   * Fulfillment — only an order of their factory, now (`factoryId`) or originally (`originalFactoryId`, an order
+   * transferred out) — the same rule as the scan page (`getByProductionId`). A Fulfillment account without a
+   * factory sees none. Every other role: unchanged (no per-order check). 403 like the detail always answered.
+   */
+  private assertCanReadOrder(
+    doc: { assignee?: unknown; factoryId?: unknown; originalFactoryId?: unknown } | null,
+    roleName?: RoleType,
+    userId?: string,
+    fulfillmentFactoryId?: string,
+  ): void {
+    if (roleName === RoleType.Designer) {
+      if (!userId || !doc || doc.assignee !== userId) throw new ForbiddenException('Task không thuộc bạn.');
+    } else if (roleName === RoleType.Fulfillment) {
+      const own = fulfillmentFactoryId ? String(fulfillmentFactoryId) : '';
+      const inFactory = !!own && !!doc && (String(doc.factoryId ?? '') === own || String(doc.originalFactoryId ?? '') === own);
+      if (!inFactory) throw new ForbiddenException('Đơn không thuộc xưởng của bạn.');
+    }
+  }
+
+  async getOrderById(id: string, roleName?: RoleType, userId?: string, fulfillmentFactoryId?: string): Promise<{ success: true; data: unknown }> {
     const doc = await this.orderModel
       .findById(id)
       .populate('factory', 'name shortName')
@@ -7680,11 +7764,7 @@ export class OrderService implements OnModuleInit {
       .lean();
     if (!doc) throw new NotFoundException('Order not found');
 
-    if (roleName === RoleType.Designer) {
-      if (!userId || (doc as { assignee?: string }).assignee !== userId) {
-        throw new ForbiddenException('Task không thuộc bạn.');
-      }
-    }
+    this.assertCanReadOrder(doc as never, roleName, userId, fulfillmentFactoryId);
     return { success: true, data: doc };
   }
 
@@ -8290,8 +8370,15 @@ export class OrderService implements OnModuleInit {
     }));
   }
 
-  async getLogs(orderId: string, dto: GetOrderLogsDto) {
-    const result = await this.orderLogService.listByOrder(orderId, dto);
+  async getLogs(orderId: string, dto: GetOrderLogsDto, roleName?: RoleType, userId?: string, fulfillmentFactoryId?: string) {
+    // Designer / Fulfillment: same per-order rule as `getOrderById` (PR #77 bug 6 + debt D13).
+    if (roleName === RoleType.Designer || roleName === RoleType.Fulfillment) {
+      const doc = await this.orderModel.findById(orderId, { assignee: 1, factoryId: 1, originalFactoryId: 1 }).lean();
+      this.assertCanReadOrder(doc as never, roleName, userId, fulfillmentFactoryId);
+    }
+    // Price-hidden roles: the rows about a price field carry the price as a VALUE (before/after) — leave them out
+    // of the query so page and total agree (the response interceptor drops them too, as a safety net).
+    const result = await this.orderLogService.listByOrder(orderId, dto, isPriceHiddenRole(roleName) ? { excludeFields: PRICE_FIELD_KEYS } : {});
 
     // Log `assignee` lưu raw userId → resolve sang fullName để FE hiển thị tên
     // (chạy server-side nên đúng cho MỌI viewer, kể cả role không có quyền xem
@@ -9040,6 +9127,8 @@ export class OrderService implements OnModuleInit {
 
     const skipped: { orderId: string; productionId: string; reason: string }[] = [];
     const eligibleIds: string[] = [];
+    // assignee trước khi gán của từng đơn hợp lệ → ghi đúng `before` trong log.
+    const beforeAssignee = new Map<string, string | null>();
 
     for (const o of docs) {
       const orderId = String(o._id);
@@ -9094,6 +9183,7 @@ export class OrderService implements OnModuleInit {
         continue;
       }
       eligibleIds.push(orderId);
+      beforeAssignee.set(orderId, currentAssignee ? String(currentAssignee) : null);
     }
 
     let modified = 0;
@@ -9113,7 +9203,7 @@ export class OrderService implements OnModuleInit {
           orderId,
           action: 'bulk_update' as const,
           field: 'assignee',
-          before: null,
+          before: beforeAssignee.get(orderId) ?? null,
           after: dto.userId,
           ctx,
         })),
@@ -9160,6 +9250,8 @@ export class OrderService implements OnModuleInit {
 
     const skipped: { orderId: string; productionId: string; reason: string }[] = [];
     const eligibleIds: string[] = [];
+    // assignee trước khi gán của từng đơn hợp lệ → ghi đúng `before` trong log.
+    const beforeAssignee = new Map<string, string | null>();
 
     for (const o of docs) {
       const orderId = String(o._id);
@@ -9196,6 +9288,7 @@ export class OrderService implements OnModuleInit {
         continue;
       }
       eligibleIds.push(orderId);
+      beforeAssignee.set(orderId, currentAssignee ? String(currentAssignee) : null);
     }
 
     let modified = 0;
@@ -9225,7 +9318,7 @@ export class OrderService implements OnModuleInit {
           orderId,
           action: 'bulk_update' as const,
           field: 'assignee',
-          before: null,
+          before: beforeAssignee.get(orderId) ?? null,
           after: userId,
           ctx,
         })),

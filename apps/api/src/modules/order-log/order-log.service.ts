@@ -65,8 +65,12 @@ export class OrderLogService {
     }
   }
 
-  async writeMany(rows: WriteParams[]): Promise<void> {
-    if (rows.length === 0) return;
+  /**
+   * Batch write. Like `write()` it never throws (logging must not block the action); it returns whether the
+   * rows were stored, for the callers that must SAY when the audit trail is missing (bulk undo).
+   */
+  async writeMany(rows: WriteParams[]): Promise<boolean> {
+    if (rows.length === 0) return true;
     try {
       await this.repo.createMany(
         rows.map((p) => ({
@@ -87,16 +91,21 @@ export class OrderLogService {
           ...(p.ctx?.source ? { source: p.ctx.source } : {}),
         })),
       );
+      return true;
     } catch (err) {
       console.warn('[order-log] writeMany failed', err);
+      return false;
     }
   }
 
-  async listByOrder(orderId: string, dto: GetOrderLogsDto): Promise<GetOrderLogsResDto> {
+  /** `excludeFields`: rows about these fields are left out of the page AND the total (price fields for price-hidden roles). */
+  async listByOrder(orderId: string, dto: GetOrderLogsDto, opts: { excludeFields?: readonly string[] } = {}): Promise<GetOrderLogsResDto> {
     const { page, limit, sort, order } = dto;
     const filter: Record<string, unknown> = { orderId };
     if (dto.action) filter.action = dto.action;
-    if (dto.field) filter.field = dto.field;
+    const exclude = opts.excludeFields?.length ? [...opts.excludeFields] : null;
+    if (dto.field) filter.field = exclude?.includes(dto.field) ? { $in: [] } : dto.field;
+    else if (exclude) filter.field = { $nin: exclude };
 
     const { data, total } = await this.repo.findAllAndCount(filter, {
       paging: { skip: limit * (page - 1), limit },

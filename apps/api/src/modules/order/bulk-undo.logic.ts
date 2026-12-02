@@ -171,6 +171,12 @@ const READY = 'ok';
 export const isEmptyValue = (v: unknown): boolean => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 const norm = (v: unknown): string => (isEmptyValue(v) ? '' : Array.isArray(v) ? [...v].map(String).sort().join(',') : String(v));
 export const sameValue = (a: unknown, b: unknown): boolean => norm(a) === norm(b);
+/** Same value for a log row: empty ≡ empty, objects (stage snapshots) by content, the rest like `sameValue`. */
+const unchangedValue = (a: unknown, b: unknown): boolean => {
+  const isObj = (v: unknown) => v !== null && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v);
+  if (isObj(a) || isObj(b)) return isObj(a) && isObj(b) && JSON.stringify(a) === JSON.stringify(b);
+  return sameValue(a, b);
+};
 
 export const isActorRow = (r: UndoLogRow, actor: string): boolean => r.userId === actor || r.userName === actor || r.userEmail === actor;
 
@@ -249,7 +255,7 @@ export function planUndo(group: BulkUndoGroup, order: OrderDoc, logs: UndoLogRow
     }
   }
 
-  if (group === 'designer') return planDesigner(order, before, restoreValue as string, w.from);
+  if (group === 'designer') return planDesigner(order, before, restoreValue as string, w.from, designerTimeOf(logs, w, inc[0]));
   if (group === 'tool-ok') {
     // Never send to print an order a designer holds: its designer state must still be what it was at
     // the incident (this also catches a change nobody logged) — or, when this same incident also
@@ -333,7 +339,26 @@ const stagesChanges = (order: OrderDoc, s: WipedStages): UndoChange[] => [
  *    Older data only logged LEAVING rework (`before: 'rework'`): such an episode still counts once, its
  *    entry moment taken as the first logged event after the previous transition (the event that caused it).
  */
-function planDesigner(order: OrderDoc, before: UndoLogRow[], assignee: string, from: Date): UndoPlan {
+/**
+ * `designerFirstStartedAt` / `designerWorkMs` the incident's unassign reset (PR #77 debt D11): the cascade rows
+ * the SAME edit logged — by the actor, within a few seconds of the incident row (one `updateField` /
+ * `bulkUpdateField` writes them together). Older incidents (before the reset existed) logged none: nothing
+ * is restored for them, and nothing needs to be — that unassign did not touch these fields.
+ */
+const DESIGNER_TIME_FIELDS = ['designerFirstStartedAt', 'designerWorkMs'] as const;
+const SAME_EDIT_MS = 5_000;
+export function designerTimeOf(logs: UndoLogRow[], w: UndoWindow, incident: UndoLogRow): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const field of DESIGNER_TIME_FIELDS) {
+    const row = logs
+      .filter((r) => r.field === field && isActorRow(r, w.actor) && Math.abs(r.createdAt.getTime() - incident.createdAt.getTime()) <= SAME_EDIT_MS)
+      .sort((a, b) => Math.abs(a.createdAt.getTime() - incident.createdAt.getTime()) - Math.abs(b.createdAt.getTime() - incident.createdAt.getTime()))[0];
+    if (row && row.before !== undefined && row.before !== null) out[field] = row.before;
+  }
+  return out;
+}
+
+function planDesigner(order: OrderDoc, before: UndoLogRow[], assignee: string, from: Date, time: Record<string, unknown> = {}): UndoPlan {
   const { status, assignLog, inCycle, transitions } = designerCycle(before, assignee);
   const lastTo = (s: string) => [...transitions].reverse().find((r) => r.after === s)?.createdAt ?? null;
 
@@ -367,6 +392,7 @@ function planDesigner(order: OrderDoc, before: UndoLogRow[], assignee: string, f
     designerCompletedAt: lastTo(DesignerStatus.Done),
     designerReworkAt: reworkAt,
     designerReworkCount: reworkCount,
+    ...time,
   };
   const changes = Object.entries(set).map(([field, restore]) => ({ field, current: order[field] ?? null, restore }));
   return {
@@ -425,5 +451,8 @@ export function restoreLogRows(
   w: UndoWindow,
 ): Array<{ action: 'restore'; field: string; before: unknown; after: unknown; undoOf: UndoIncidentRef }> {
   const undoOf: UndoIncidentRef = { group, actor: w.actor, from: w.from, to: w.to };
-  return plan.changes.map((c) => ({ action: 'restore' as const, field: c.field, before: c.current ?? null, after: c.restore ?? null, undoOf }));
+  // A field the undo leaves as it is (e.g. reworkCount 0 → 0) gets no row (PR #77 report §5: rows `0→0`).
+  return plan.changes
+    .filter((c) => !unchangedValue(c.current, c.restore))
+    .map((c) => ({ action: 'restore' as const, field: c.field, before: c.current ?? null, after: c.restore ?? null, undoOf }));
 }

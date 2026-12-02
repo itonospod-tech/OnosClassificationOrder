@@ -147,3 +147,41 @@ it('tool-result group: plain rewind of the field, guarded on the incident value'
   const p = planUndo('tool-result', { _id: 'O4', productionId: 'P4', toolResult: 'has-tool' }, logs, W);
   expect(p?.status === 'restore' && { set: p.set, guard: p.guard }).toEqual({ set: { toolResult: 'no-tool' }, guard: { toolResult: 'has-tool' } });
 });
+
+describe('D11 — the unassign resets the designer time, and the designer undo puts it back from its cascade rows', () => {
+  const firstStart = t('2026-10-05T03:00:00Z');
+  const withTime: UndoLogRow[] = [
+    ...huongLogs,
+    { field: 'designerFirstStartedAt', before: firstStart, after: null, createdAt: t('2026-10-05T21:33:15.004Z'), userName: ACTOR },
+    { field: 'designerWorkMs', before: 9_000_000, after: null, createdAt: t('2026-10-05T21:33:15.004Z'), userName: ACTOR },
+  ];
+
+  it('restores designerFirstStartedAt + designerWorkMs logged with the incident row', () => {
+    const p = planUndo('designer', afterIncident, withTime, W);
+    expect(p?.status === 'restore' && p.set).toMatchObject({ designerFirstStartedAt: firstStart, designerWorkMs: 9_000_000 });
+  });
+
+  it('an incident logged before the reset existed restores nothing extra (those fields were never touched)', () => {
+    const p = planUndo('designer', afterIncident, huongLogs, W);
+    expect(p?.status === 'restore' && Object.keys(p.set)).not.toContain('designerFirstStartedAt');
+  });
+
+  it('a time row of ANOTHER user, or far from the incident row, is not used', () => {
+    const other = withTime.map((r) => (r.field === 'designerWorkMs' ? { ...r, userName: 'Hanh' } : r.field === 'designerFirstStartedAt' ? { ...r, createdAt: t('2026-10-05T21:34:50Z') } : r));
+    const p = planUndo('designer', afterIncident, other, W);
+    expect(p?.status === 'restore' && Object.keys(p.set)).not.toEqual(expect.arrayContaining(['designerWorkMs']));
+    expect(p?.status === 'restore' && Object.keys(p.set)).not.toEqual(expect.arrayContaining(['designerFirstStartedAt']));
+  });
+});
+
+describe('restore log rows', () => {
+  it('a field the undo does not change (0 → 0, empty → empty) gets no restore row; changed ones do', async () => {
+    const { restoreLogRows } = await import('./bulk-undo.logic');
+    const p = planUndo('designer', afterIncident, huongLogs, W);
+    if (p?.status !== 'restore') throw new Error('expected restore');
+    const fields = restoreLogRows('designer', p, W).map((r) => r.field);
+    expect(fields).toEqual(expect.arrayContaining(['assignee', 'designerStatus']));
+    expect(fields).not.toContain('designerReworkCount'); // 0 → 0
+    expect(fields).not.toContain('designerReworkAt'); // null → null
+  });
+});

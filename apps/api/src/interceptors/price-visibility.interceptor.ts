@@ -18,10 +18,12 @@ export function stripPriceFields<T>(body: T): T {
 }
 
 /**
- * Copy without price keys. LIMIT: it only sees object KEYS. A route that returns a string (CSV,
- * text export) or a binary file is passed through as is, so a price column in it would leak. No such
- * route exists today (no controller returns `Promise<string>`); a new export route must drop price
- * columns itself for PRICE_HIDDEN_ROLES.
+ * Copy without price keys. Also an order-log row whose `field` is a price key (`{ field: 'baseCost',
+ * before: 5.09, after: 6 }` — the price is a VALUE there, PR #77 bug 6) is dropped from its list: the
+ * row itself says "the price changed", and the history dialog would print the field name.
+ * LIMIT: a route that returns a string (CSV, text export) or a binary file is passed through as is, so a
+ * price column in it would leak. `raw-response-routes.spec.ts` fails when such a route appears without
+ * being reviewed; a new export route must drop price columns itself for PRICE_HIDDEN_ROLES.
  *
  * Never mutates: a response object may be shared with an in-memory cache
  * that other (allowed) roles read. Plain objects and arrays are copied; objects with `toJSON`
@@ -30,7 +32,7 @@ export function stripPriceFields<T>(body: T): T {
  */
 function strip(v: unknown): unknown {
   if (v === null || typeof v !== 'object') return v;
-  if (Array.isArray(v)) return v.map(strip);
+  if (Array.isArray(v)) return v.filter((x) => !isPriceLogRow(x)).map(strip);
   const proto = Object.getPrototypeOf(v);
   if (proto !== Object.prototype && proto !== null) {
     if (v instanceof StreamableFile || Buffer.isBuffer(v) || v instanceof Date) return v;
@@ -40,6 +42,17 @@ function strip(v: unknown): unknown {
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(v)) if (!PRICE_KEYS.has(k)) out[k] = strip((v as Record<string, unknown>)[k]);
   return out;
+}
+
+/** An order-log row (`field` + `before`/`after`) about a price key (last segment of a dotted field). */
+// Reads `field` / `before` / `after` straight off the element (plain object or Mongoose document — its getters
+// answer the same): no `toJSON()` per element, so big order lists (no `field`) pay one property read each.
+function isPriceLogRow(x: unknown): boolean {
+  if (x === null || typeof x !== 'object' || Array.isArray(x)) return false;
+  const row = x as { field?: unknown; before?: unknown; after?: unknown };
+  const field = row.field;
+  if (typeof field !== 'string' || !PRICE_KEYS.has(field.split('.').pop() ?? '')) return false;
+  return row.before !== undefined || row.after !== undefined;
 }
 
 @Injectable()

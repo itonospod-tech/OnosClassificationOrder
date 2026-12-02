@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { AlertTriangle } from 'lucide-react';
 import type { OverdueAlert } from 'shared';
@@ -52,6 +52,10 @@ function OverdueAlertBanner() {
   const profile = useAuthStore((s) => s.profile);
   const refreshRequestedAt = useSidebarBadgeStore((s) => s.refreshRequestedAt);
   const [alert, setAlert] = useState<OverdueAlert | null>(null);
+  // Controlled: a click on one of the links navigates, and the popover must not stay open over the new page.
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.key]);
 
   const roleName = profile?.role?.name as string | undefined;
   const canSee = !!roleName && OVERDUE_ROLES.includes(roleName);
@@ -149,7 +153,7 @@ function OverdueAlertBanner() {
   // A chip in the header instead of a full-width strip: it still cannot be dismissed, is always red and always
   // there, but it no longer costs every page a 40px band (OverdueAlertBanner.md).
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -166,7 +170,10 @@ function OverdueAlertBanner() {
         <div className="rounded-t-md bg-red-600 px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-white">
           {t('overdueAlert.title', { date: cutoffLabel })}
         </div>
-        <div className="space-y-2.5 px-3 py-3 text-sm">{rows.map((r, i) => <div key={i}>{r}</div>)}</div>
+        {/* Also closes on a link to the page already open (same location key → the effect above does not fire). */}
+        <div className="space-y-2.5 px-3 py-3 text-sm" onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
+          {rows.map((r, i) => <div key={i}>{r}</div>)}
+        </div>
         <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground">{t('overdueAlert.callToAction')}</div>
       </PopoverContent>
     </Popover>
