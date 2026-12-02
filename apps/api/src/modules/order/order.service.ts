@@ -339,8 +339,18 @@ function buildFulfillmentEntrySet(): Record<string, unknown> {
  * Side-effect fields an edit may change besides the edited one; they get their own order-log row
  * (Orders.md §27 — an unlogged cascade cannot be undone from the log).
  */
-const CASCADE_LOGGED_FIELDS = ['designerStatus', 'currentFulfillmentStage', 'readyForFulfill'] as const;
+// `designerFirstStartedAt` / `designerWorkMs`: reset by an unassign (PR #77 debt D11) — logged so the bulk undo can put them back.
+const CASCADE_LOGGED_FIELDS = [
+  'designerStatus',
+  'currentFulfillmentStage',
+  'readyForFulfill',
+  'designerFirstStartedAt',
+  'designerWorkMs',
+] as const;
 const sameLogValue = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null) || ((a ?? '') === '' && (b ?? '') === '');
+/** Cascade rows: `designerWorkMs` missing / null / 0 are the same "no time" (an unassign writes 0). */
+const sameCascadeValue = (k: string, a: unknown, b: unknown): boolean =>
+  k === 'designerWorkMs' ? ((a as number) || 0) === ((b as number) || 0) : sameLogValue(a, b);
 
 /** Field workshop có schema array thay vì string đơn. */
 const MULTI_VALUE_FIELDS: OrderWorkshopField[] = ['errorFile'];
@@ -6942,6 +6952,9 @@ export class OrderService implements OnModuleInit {
         patch.designerReworkAt = null;
         patch.designerRejectedReason = null;
         patch.designerReworkCount = 0;
+        // Time spent belongs to the designer who did it: the next one starts from zero (like the hand-over flow).
+        patch.designerFirstStartedAt = null;
+        patch.designerWorkMs = 0; // 0, not null: designer complete does `$inc designerWorkMs` (Mongo refuses $inc on null)
       }
     }
 
@@ -7108,7 +7121,7 @@ export class OrderService implements OnModuleInit {
     // depend on reconstruction (Orders.md §27).
     const beforeRec = before as unknown as Record<string, unknown>;
     const cascadeRows = CASCADE_LOGGED_FIELDS.filter(
-      (k) => k in patch && !(k === 'designerStatus' && autoReworkApplied) && !sameLogValue(beforeRec[k], patch[k]),
+      (k) => k in patch && !(k === 'designerStatus' && autoReworkApplied) && !sameCascadeValue(k, beforeRec[k], patch[k]),
     ).map((k) => ({ orderId: id, action: 'update' as const, field: k as string, before: beforeRec[k] ?? null, after: patch[k] ?? null, ctx }));
     // The stage wipe keeps the only copy of the stage state (waitingAt, reworkAt, status): log it whole.
     if (wipedStages && Object.keys(wipedStages).length > 0) {
@@ -7234,6 +7247,8 @@ export class OrderService implements OnModuleInit {
         patch.designerReworkAt = null;
         patch.designerRejectedReason = null;
         patch.designerReworkCount = 0;
+        patch.designerFirstStartedAt = null;
+        patch.designerWorkMs = 0; // 0, not null: designer complete does `$inc designerWorkMs` (Mongo refuses $inc on null)
       }
     }
 
@@ -7265,7 +7280,7 @@ export class OrderService implements OnModuleInit {
             : [{ orderId, action: 'bulk_update', field: dto.field, before: d[dto.field] ?? null, after: normalized, ctx }];
         // Cascades of this bulk edit (e.g. unassigning resets designerStatus) are logged too.
         for (const k of CASCADE_LOGGED_FIELDS) {
-          if (k in patch && !sameLogValue(d[k], patch[k])) {
+          if (k in patch && !sameCascadeValue(k, d[k], patch[k])) {
             rows.push({ orderId, action: 'bulk_update', field: k, before: d[k] ?? null, after: patch[k] ?? null, ctx });
           }
         }
