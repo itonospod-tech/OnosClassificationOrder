@@ -38,6 +38,7 @@ type TransitionInput = {
   flowType?: FactoryFlowType;
   autoPack?: boolean;
   toolCheckRework?: boolean;
+  toolCheckReport?: { set: Record<string, unknown>; inc: Record<string, number> };
 };
 type TransitionPlan = {
   nextStatus: FulfillmentStageStatus;
@@ -515,26 +516,32 @@ describe('rework-back to Support ("tool-check")', () => {
       ...over,
     });
 
-  it('writes the same marker the table cell writes, and logs reworkTarget=tool-check', () => {
-    const plan = send({ toolCheckRework: true });
+  // The error fields come from `OrderService.buildToolCheckReport` (same report as the table — tool-check-report.spec.ts).
+  const report = {
+    set: { productionError: 'tool-missing-file', toolResultNote: 'error', productionErrorSource: 'tool-check', productionErrorNote: 'missing file', readyForFulfill: false, errorResolvedAt: null },
+    inc: { productionErrorCount: 1 },
+  };
 
-    expect(plan.patch.$set).toMatchObject({
-      toolResultNote: 'error',
-      productionErrorSource: 'tool-check',
-      productionErrorNote: 'missing file',
-      readyForFulfill: false,
-    });
+  it('writes the error report the table writes, and logs reworkTarget=tool-check', () => {
+    const plan = send({ toolCheckRework: true, toolCheckReport: report });
+
+    expect(plan.patch.$set).toMatchObject(report.set);
+    expect(plan.patch.$inc).toMatchObject({ productionErrorCount: 1 });
     expect(timelineEntries(plan)[0]).toMatchObject({ reworkTarget: 'tool-check', reason: 'missing file' });
     // The order stays at Print as "waiting back": no stage is moved to rework.
     expect(Object.keys(plan.patch.$set).some((k) => k.endsWith('.reworkAt'))).toBe(false);
   });
 
   it('is refused when the factory flag is off', () => {
-    expect(() => send({ toolCheckRework: false })).toThrow(/Soát tool/);
-    expect(() => send({})).toThrow(/Soát tool/);
+    expect(() => send({ toolCheckRework: false, toolCheckReport: report })).toThrow(/Soát tool/);
+    expect(() => send({ toolCheckReport: report })).toThrow(/Soát tool/);
   });
 
   it('is refused for any stage other than Print, even with the flag on', () => {
-    expect(() => send({ stage: FulfillmentStage.Press, toolCheckRework: true })).toThrow(/Soát tool/);
+    expect(() => send({ stage: FulfillmentStage.Press, toolCheckRework: true, toolCheckReport: report })).toThrow(/Soát tool/);
+  });
+
+  it('is refused without the error report (never writes a marker-only report again)', () => {
+    expect(() => send({ toolCheckRework: true })).toThrow(/Soát tool/);
   });
 });

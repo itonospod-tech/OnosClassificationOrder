@@ -339,6 +339,8 @@ function buildFulfillmentEntrySet(): Record<string, unknown> {
  * Side-effect fields an edit may change besides the edited one; they get their own order-log row
  * (Orders.md §27 — an unlogged cascade cannot be undone from the log).
  */
+/** workshop_config production_error row the Print kanban's "Soát tool" writes (seed: "Thiếu file để in"). */
+const TOOL_CHECK_DEFAULT_ERROR_CODE = 'tool-missing-file';
 // `designerFirstStartedAt` / `designerWorkMs`: reset by an unassign (PR #77 debt D11) — logged so the bulk undo can put them back.
 const CASCADE_LOGGED_FIELDS = [
   'designerStatus',
@@ -1179,6 +1181,50 @@ export class OrderService implements OnModuleInit {
   private canReworkBackToSupport(before: unknown): boolean {
     const b = before as { productionErrorSource?: string; toolResultNote?: string };
     return !(b.productionErrorSource === 'tool-check' && b.toolResultNote === 'error');
+  }
+
+  /**
+   * Error bookkeeping of a "back to Support" report (`errorSource='tool-check'`) for the Print kanban's
+   * rework-back (`FulfillmentTaskService`, target 'tool-check'), mirroring what the table writes through
+   * `setProductionError` / `updateField('productionError')` for a tool-check code: the error code (the
+   * workshop_config tool-check row, "Thiếu file để in"), the marker (source + note 'error'), the error
+   * counter and its first-error stamp, and the 3 order-log rows. The caller owns the stage + timeline part.
+   *
+   * Refuses (400) an order already waiting for Support (the marker is set): pressing twice must not count
+   * the error twice — same rule `canReworkBackToSupport` applies to the table.
+   */
+  async buildToolCheckReport(
+    before: unknown,
+    reason: string,
+    ctx?: AuditContext,
+  ): Promise<{
+    set: Record<string, unknown>;
+    inc: Record<string, number>;
+    logRows: Array<{ orderId: string; action: 'update'; field: string; before: unknown; after: unknown; ctx?: AuditContext }>;
+  }> {
+    if (!this.canReworkBackToSupport(before)) {
+      throw new BadRequestException('Đơn đang chờ Support soát lại — không báo "Soát tool" thêm lần nữa.');
+    }
+    const b = before as { _id?: unknown; productionError?: string | null; productionErrorSource?: string | null; productionErrorNote?: string | null; productionFirstErrorAt?: Date | null };
+    const cfgs = await this.workshopConfigRepository.findAll({ category: WorkshopConfigCategory.ProductionError, errorSource: 'tool-check' });
+    const rows = ((cfgs as unknown as Array<{ code?: string; order?: number; isActive?: boolean }>) ?? []).filter((c) => c.code && c.isActive !== false);
+    const code = (rows.find((c) => c.code === TOOL_CHECK_DEFAULT_ERROR_CODE) ?? [...rows].sort((x, y) => (x.order ?? 0) - (y.order ?? 0))[0])?.code;
+    const set: Record<string, unknown> = {
+      productionErrorSource: 'tool-check',
+      productionErrorNote: reason,
+      toolResultNote: 'error',
+      readyForFulfill: false,
+      errorResolvedAt: null,
+    };
+    if (code) set.productionError = code;
+    if (!b.productionFirstErrorAt) set.productionFirstErrorAt = new Date();
+    const orderId = String(b._id);
+    const logRows = [
+      ...(code ? [{ orderId, action: 'update' as const, field: 'productionError', before: b.productionError ?? null, after: code, ctx }] : []),
+      { orderId, action: 'update' as const, field: 'productionErrorSource', before: b.productionErrorSource ?? null, after: 'tool-check', ctx },
+      { orderId, action: 'update' as const, field: 'productionErrorNote', before: b.productionErrorNote ?? null, after: reason, ctx },
+    ];
+    return { set, inc: { productionErrorCount: 1 }, logRows };
   }
 
   private buildDesignerReworkBackFromError(

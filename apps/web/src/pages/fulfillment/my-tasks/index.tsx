@@ -297,13 +297,13 @@ function FulfillmentKanbanView() {
   const [facetsOpen, setFacetsOpen] = useState(false);
   const profile = useAuthStore((s) => s.profile);
   const ownStage = profile?.fulfillmentStage as FulfillmentStage | undefined;
-  // Factory flag `allowToolCheckRework` (one-site experiment): read from the all-staff options list.
+  // Factory flag `allowToolCheckRework` (one-site experiment): read from the all-staff options list, for the
+  // ORDER's factory (the server checks the order's factory too — the worker's own profile could differ).
   const factoryOptions = useFactoryOptionsStore((s) => s.factories);
   const loadFactoryOptions = useFactoryOptionsStore((s) => s.load);
   useEffect(() => {
     void loadFactoryOptions();
   }, [loadFactoryOptions]);
-  const allowToolCheck = factoryAllowsToolCheckRework(factoryOptions, profile?.factoryId);
   // Admin/Manager/SupportManager (= override roles ở BE) → thấy thêm column
   // "Chưa gán Designer" + được phép gọi tab=unassigned.
   const roleName = profile?.role?.name as string | undefined;
@@ -1298,7 +1298,7 @@ function FulfillmentKanbanView() {
           <ReworkBackDialog
             order={reworkOrder}
             myStage={myStage}
-            allowToolCheck={allowToolCheck}
+            allowToolCheck={factoryAllowsToolCheckRework(factoryOptions, reworkOrder.factoryId)}
             onClose={() => setReworkOrder(null)}
             onSubmit={async (target, reason) => {
               await callTransition(reworkOrder, FulfillmentTransitionAction.ReworkBack, {
