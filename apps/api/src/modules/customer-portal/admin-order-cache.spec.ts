@@ -3,6 +3,7 @@ import {
   cachedAdminOrderNumbers,
   clearAdminOrderCache,
   invalidateAdminOrderCache,
+  setAdminOrderRefreshGapForTests,
 } from './admin-order-cache';
 
 /**
@@ -40,7 +41,12 @@ const prime = async (value: number) => {
   expect(adminOrderCacheStateForTests(KEY)).toEqual({ present: true, fresh: true });
 };
 
-beforeEach(() => clearAdminOrderCache());
+// The race tests below drive loads back to back: they run without the refresh gap (D8 has its own tests).
+beforeEach(() => {
+  clearAdminOrderCache();
+  setAdminOrderRefreshGapForTests(0);
+});
+afterAll(() => setAdminOrderRefreshGapForTests());
 
 describe('admin order cache — stale-while-revalidate (F9)', () => {
   it('a fresh hit is returned at once, without calling the loader', async () => {
@@ -196,5 +202,49 @@ describe('admin order cache — stale-while-revalidate (F9)', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('admin order cache — minimum gap between event-driven refreshes (D8)', () => {
+  const T0 = new Date('2026-11-23T08:00:00Z').getTime();
+  beforeEach(() => {
+    jest.useFakeTimers({ now: T0, doNotFake: ['setImmediate', 'nextTick'] });
+    setAdminOrderRefreshGapForTests(10_000);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('events every second for 10 s → at most one refresh per gap, every read answered at once', async () => {
+    await prime(1);
+    const { calls, load } = controlledLoad();
+    for (let s = 0; s < 10; s++) {
+      invalidateAdminOrderCache();
+      await expect(cachedAdminOrderNumbers(KEY, load)).resolves.toBeGreaterThanOrEqual(1);
+      for (const c of calls) c.resolve(10 + s);
+      await flush();
+      jest.advanceTimersByTime(1_000);
+    }
+    // Prime started at T0: no event-driven scan inside the first 10 s.
+    expect(calls).toHaveLength(0);
+    invalidateAdminOrderCache();
+    await cachedAdminOrderNumbers(KEY, load);
+    expect(calls).toHaveLength(1); // the first read after the gap refreshes
+  });
+
+  it('a value past the 60 s expiry is refreshed even inside the gap', async () => {
+    await prime(1);
+    jest.advanceTimersByTime(61_000);
+    const { calls, load } = controlledLoad();
+    await cachedAdminOrderNumbers(KEY, load); // starts a refresh (expiry)
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a hard clear is never held back: the next read waits for a new load', async () => {
+    await prime(1);
+    clearAdminOrderCache();
+    const { calls, load } = controlledLoad();
+    const read = cachedAdminOrderNumbers(KEY, load);
+    expect(calls).toHaveLength(1);
+    calls[0].resolve(4);
+    await expect(read).resolves.toBe(4);
   });
 });

@@ -22,6 +22,10 @@
  *    never overwrite a newer value.
  *  - At most one background refresh per key at a time; a failed refresh keeps the old value and the next read
  *    retries.
+ *  - Minimum gap between two background refreshes of a key (`MIN_REFRESH_GAP_MS`, PR #77 debt D8): order events
+ *    fire all day, so a value made stale ONLY by events (not yet 60 s old) is refreshed at most once per gap —
+ *    a read inside the gap gets the stale value and starts nothing; the first read after it refreshes. A value
+ *    past the 60 s expiry, and a cold read, are never held back by the gap.
  *
  * It lives at FILE scope on purpose, not as a Nest provider:
  *  - One API process runs TWO Nest contexts (`Architecture/Common_Pitfalls.md` §11). A provider would be
@@ -37,6 +41,9 @@
  */
 
 const ADMIN_CACHE_MS = 60_000;
+/** Minimum time between the STARTS of two loads of one key, for a value stale only because of events. */
+const DEFAULT_MIN_REFRESH_GAP_MS = 5_000;
+let minRefreshGapMs = DEFAULT_MIN_REFRESH_GAP_MS;
 
 type Entry = { at: number; value: unknown; generation: number; seq: number };
 type Inflight = { promise: Promise<unknown>; hardGeneration: number };
@@ -49,11 +56,14 @@ let generation = 0;
 let hardGeneration = 0;
 /** Start order of the loads, so an older load never overwrites a newer value. */
 let seqCounter = 0;
+/** When the last load of each key started (`Date.now()`), for the refresh gap. */
+const lastStartAt = new Map<string, number>();
 
 function startLoad<T>(key: string, load: () => Promise<T>): Inflight {
   const startGeneration = generation;
   const startHard = hardGeneration;
   const seq = ++seqCounter;
+  lastStartAt.set(key, Date.now());
   const own: Inflight = { hardGeneration: startHard, promise: Promise.resolve() };
   own.promise = load()
     .then((value) => {
@@ -82,6 +92,10 @@ export async function cachedAdminOrderNumbers<T>(key: string, load: () => Promis
     // one started before the latest invalidation), do not start another; its result stays stale and the read
     // after it lands refreshes again. Swallow the rejection: the caller already has an answer, and an unhandled
     // rejection would take the process down. The old value stays for the retry.
+    // Stale only because of events and a load of this key started less than the gap ago → serve, start nothing.
+    const now = Date.now();
+    const withinGap = now - hit.at < ADMIN_CACHE_MS && now - (lastStartAt.get(key) ?? 0) < minRefreshGapMs;
+    if (!running && withinGap) return hit.value as T;
     const bg = running ?? startLoad(key, load);
     void bg.promise.catch(() => undefined);
     return hit.value as T;
@@ -105,6 +119,12 @@ export function clearAdminOrderCache(): void {
   generation++;
   hardGeneration++;
   cache.clear();
+  lastStartAt.clear();
+}
+
+/** Test-only: set the refresh gap (`undefined` = the default). No application caller. */
+export function setAdminOrderRefreshGapForTests(ms?: number): void {
+  minRefreshGapMs = ms ?? DEFAULT_MIN_REFRESH_GAP_MS;
 }
 
 /** How many keys are cached. Exists so a test can prove a write cleared the cache; no application caller. */
