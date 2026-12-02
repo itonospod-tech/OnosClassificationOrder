@@ -9055,6 +9055,8 @@ export class OrderService implements OnModuleInit {
 
     const skipped: { orderId: string; productionId: string; reason: string }[] = [];
     const eligibleIds: string[] = [];
+    // assignee trước khi gán của từng đơn hợp lệ → ghi đúng `before` trong log.
+    const beforeAssignee = new Map<string, string | null>();
 
     for (const o of docs) {
       const orderId = String(o._id);
@@ -9109,6 +9111,7 @@ export class OrderService implements OnModuleInit {
         continue;
       }
       eligibleIds.push(orderId);
+      beforeAssignee.set(orderId, currentAssignee ? String(currentAssignee) : null);
     }
 
     let modified = 0;
@@ -9128,7 +9131,7 @@ export class OrderService implements OnModuleInit {
           orderId,
           action: 'bulk_update' as const,
           field: 'assignee',
-          before: null,
+          before: beforeAssignee.get(orderId) ?? null,
           after: dto.userId,
           ctx,
         })),
@@ -9175,6 +9178,8 @@ export class OrderService implements OnModuleInit {
 
     const skipped: { orderId: string; productionId: string; reason: string }[] = [];
     const eligibleIds: string[] = [];
+    // assignee trước khi gán của từng đơn hợp lệ → ghi đúng `before` trong log.
+    const beforeAssignee = new Map<string, string | null>();
 
     for (const o of docs) {
       const orderId = String(o._id);
@@ -9211,6 +9216,7 @@ export class OrderService implements OnModuleInit {
         continue;
       }
       eligibleIds.push(orderId);
+      beforeAssignee.set(orderId, currentAssignee ? String(currentAssignee) : null);
     }
 
     let modified = 0;
@@ -9240,7 +9246,7 @@ export class OrderService implements OnModuleInit {
           orderId,
           action: 'bulk_update' as const,
           field: 'assignee',
-          before: null,
+          before: beforeAssignee.get(orderId) ?? null,
           after: userId,
           ctx,
         })),
