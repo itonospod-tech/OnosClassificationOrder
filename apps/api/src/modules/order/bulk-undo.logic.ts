@@ -171,6 +171,12 @@ const READY = 'ok';
 export const isEmptyValue = (v: unknown): boolean => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 const norm = (v: unknown): string => (isEmptyValue(v) ? '' : Array.isArray(v) ? [...v].map(String).sort().join(',') : String(v));
 export const sameValue = (a: unknown, b: unknown): boolean => norm(a) === norm(b);
+/** Same value for a log row: empty ≡ empty, objects (stage snapshots) by content, the rest like `sameValue`. */
+const unchangedValue = (a: unknown, b: unknown): boolean => {
+  const isObj = (v: unknown) => v !== null && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v);
+  if (isObj(a) || isObj(b)) return isObj(a) && isObj(b) && JSON.stringify(a) === JSON.stringify(b);
+  return sameValue(a, b);
+};
 
 export const isActorRow = (r: UndoLogRow, actor: string): boolean => r.userId === actor || r.userName === actor || r.userEmail === actor;
 
@@ -425,5 +431,8 @@ export function restoreLogRows(
   w: UndoWindow,
 ): Array<{ action: 'restore'; field: string; before: unknown; after: unknown; undoOf: UndoIncidentRef }> {
   const undoOf: UndoIncidentRef = { group, actor: w.actor, from: w.from, to: w.to };
-  return plan.changes.map((c) => ({ action: 'restore' as const, field: c.field, before: c.current ?? null, after: c.restore ?? null, undoOf }));
+  // A field the undo leaves as it is (e.g. reworkCount 0 → 0) gets no row (PR #77 report §5: rows `0→0`).
+  return plan.changes
+    .filter((c) => !unchangedValue(c.current, c.restore))
+    .map((c) => ({ action: 'restore' as const, field: c.field, before: c.current ?? null, after: c.restore ?? null, undoOf }));
 }

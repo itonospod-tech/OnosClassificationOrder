@@ -76,7 +76,8 @@
     "confirm": "Gõ {{count}} để xác nhận",
     "run": "Trả {{count}} đơn về hàng đợi",
     "running": "Đang trả…",
-    "cancel": "Hủy"
+    "cancel": "Hủy",
+    "reasonTooShort": "Lý do cần ít nhất 10 ký tự — còn thiếu {{left}}."
   },
   "export": {
     "sheetBlocked": "Không trả về",

@@ -147,3 +147,15 @@ it('tool-result group: plain rewind of the field, guarded on the incident value'
   const p = planUndo('tool-result', { _id: 'O4', productionId: 'P4', toolResult: 'has-tool' }, logs, W);
   expect(p?.status === 'restore' && { set: p.set, guard: p.guard }).toEqual({ set: { toolResult: 'no-tool' }, guard: { toolResult: 'has-tool' } });
 });
+
+describe('restore log rows', () => {
+  it('a field the undo does not change (0 → 0, empty → empty) gets no restore row; changed ones do', async () => {
+    const { restoreLogRows } = await import('./bulk-undo.logic');
+    const p = planUndo('designer', afterIncident, huongLogs, W);
+    if (p?.status !== 'restore') throw new Error('expected restore');
+    const fields = restoreLogRows('designer', p, W).map((r) => r.field);
+    expect(fields).toEqual(expect.arrayContaining(['assignee', 'designerStatus']));
+    expect(fields).not.toContain('designerReworkCount'); // 0 → 0
+    expect(fields).not.toContain('designerReworkAt'); // null → null
+  });
+});

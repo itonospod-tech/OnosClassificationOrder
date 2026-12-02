@@ -74,6 +74,7 @@ export default function BulkUndoPage() {
       setPreview(null);
       setTyped('');
       toast.success(t('result.done', { restored: data.restorable, skipped: data.skipped }));
+      if (data.logMissing) toast.error(t('result.logMissing', { count: data.logMissing }), { duration: Infinity });
     } catch (err) {
       handleAxiosError(err);
     } finally {
@@ -99,7 +100,7 @@ export default function BulkUndoPage() {
         c.field,
         fmt(c.current, c.field, data.userNames),
         fmt(c.restore, c.field, data.userNames),
-        t(`status.${r.status}`),
+        t(`status.${r.status}`) + (r.logMissing ? ` · ${t('status.logMissing')}` : ''),
         r.reason ? t(`skip.${r.reason}`) : '',
       ]),
     );
@@ -155,6 +156,11 @@ export default function BulkUndoPage() {
               <Download size={14} /> {t('file.export')}
             </Button>
           </div>
+          {result?.logMissing ? (
+            <p role="alert" className="rounded-md border border-tone-danger bg-tone-danger/10 p-2 text-sm font-medium text-tone-danger">
+              {t('result.logMissing', { count: result.logMissing })}
+            </p>
+          ) : null}
           <SkipSummary rows={shown.rows} />
           <div className="max-h-[50dvh] overflow-auto rounded-md border border-border">
             <table className="w-full text-xs">
@@ -175,7 +181,10 @@ export default function BulkUndoPage() {
                       <td className="px-2 py-1 font-mono">{c.field}</td>
                       <td className="px-2 py-1">{fmt(c.current, c.field, shown.userNames)}</td>
                       <td className="px-2 py-1 font-medium">{fmt(c.restore, c.field, shown.userNames)}</td>
-                      <td className="px-2 py-1">{i === 0 ? (r.reason ? t(`skip.${r.reason}`) : t(`status.${r.status}`)) : ''}</td>
+                      <td className="px-2 py-1">
+                        {i === 0 ? (r.reason ? t(`skip.${r.reason}`) : t(`status.${r.status}`)) : ''}
+                        {i === 0 && r.logMissing ? <span className="ml-1 font-medium text-tone-danger">· {t('status.logMissing')}</span> : null}
+                      </td>
                     </tr>
                   )),
                 )}
@@ -187,6 +196,9 @@ export default function BulkUndoPage() {
             <div className="space-y-2 rounded-md border border-tone-danger/40 bg-tone-danger/5 p-3">
               <p className="text-sm font-semibold text-tone-danger">{t('run.title', { count: batch.length, total: preview.restorable })}</p>
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('run.reasonPlaceholder')} rows={2} maxLength={500} />
+              {reason.trim().length > 0 && reason.trim().length < 10 && (
+                <p className="text-xs text-tone-danger">{t('run.reasonTooShort', { left: 10 - reason.trim().length })}</p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm">{t('run.confirm', { count: batch.length })}</span>
                 <Input className="w-24" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} />

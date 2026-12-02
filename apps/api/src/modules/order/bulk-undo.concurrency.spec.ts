@@ -27,6 +27,9 @@ describeDb('bulk undo R5 — the write guard against a change between plan and w
   let restoreRows: Array<Record<string, unknown>>;
   /** Runs once, right before the undo's conditional write (simulates another user acting meanwhile). */
   let beforeWrite: (() => Promise<unknown>) | null;
+  /** D5: the next `writeMany` fails (returns false, as OrderLogService does when the insert throws). */
+  let failLogs = false;
+  let errors: unknown[] = [];
 
   beforeAll(async () => {
     const dbName = `onos-undo-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -40,8 +43,14 @@ describeDb('bulk undo R5 — the write guard against a change between plan and w
     };
     service = new BulkUndoService(
       orderModel as never,
-      { writeMany: (rows: Array<Record<string, unknown>>) => Promise.resolve(void restoreRows.push(...rows)) } as never,
-      { info: () => undefined } as never,
+      {
+        writeMany: (rows: Array<Record<string, unknown>>) => {
+          if (failLogs) return Promise.resolve(false);
+          restoreRows.push(...rows);
+          return Promise.resolve(true);
+        },
+      } as never,
+      { info: () => undefined, error: (e: unknown) => void errors.push(e) } as never,
     );
   }, 60_000);
 
@@ -54,6 +63,8 @@ describeDb('bulk undo R5 — the write guard against a change between plan and w
   async function seedWiped(id: string, extra: Record<string, unknown> = {}) {
     restoreRows = [];
     beforeWrite = null;
+    failLogs = false;
+    errors = [];
     await orderModel.collection.insertOne({
       _id: id as never,
       productionId: `P-${id}`,
@@ -118,5 +129,22 @@ describeDb('bulk undo R5 — the write guard against a change between plan and w
     await orderModel.collection.updateOne({ _id: 'C6' as never }, { $unset: { fulfillmentStages: '' } });
     expect((await run('C6')).rows[0]).toMatchObject({ status: 'restored' });
     expect(await doc('C6')).toMatchObject({ fulfillmentStages: snapshot });
+  });
+
+  it('D5: the restore log rows cannot be written → the order is still restored, the row and the result SAY the log is missing', async () => {
+    await seedWiped('C7');
+    failLogs = true;
+    const res = await run('C7');
+    expect(res.rows[0]).toMatchObject({ status: 'restored', logMissing: true });
+    expect(res.logMissing).toBe(1);
+    expect(await doc('C7')).toMatchObject({ toolResultNote: 'error', currentFulfillmentStage: 'print' });
+    expect(JSON.stringify(errors)).toContain('C7');
+  });
+
+  it('D5 neighbour: logs written → no logMissing flag anywhere', async () => {
+    await seedWiped('C8');
+    const res = await run('C8');
+    expect(res.rows[0].logMissing).toBeUndefined();
+    expect(res.logMissing).toBeUndefined();
   });
 });

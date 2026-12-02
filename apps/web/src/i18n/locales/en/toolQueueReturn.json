@@ -76,7 +76,8 @@
     "confirm": "Type {{count}} to confirm",
     "run": "Return {{count}} orders to the queue",
     "running": "Returning…",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "reasonTooShort": "The reason needs at least 10 characters — {{left}} more."
   },
   "export": {
     "sheetBlocked": "Not returned",

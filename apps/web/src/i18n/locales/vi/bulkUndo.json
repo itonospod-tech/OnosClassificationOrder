@@ -30,7 +30,8 @@
   "status": {
     "restore": "Sẽ khôi phục",
     "restored": "Đã khôi phục",
-    "skip": "Bỏ qua"
+    "skip": "Bỏ qua",
+    "logMissing": "thiếu nhật ký"
   },
   "skip": {
     "title": "Bỏ qua",
@@ -55,9 +56,11 @@
     "reasonPlaceholder": "Lý do (bắt buộc, ≥10 ký tự) — vd: hoàn tác lệnh bấm nhầm tối 05/10 của tài khoản Admin User",
     "confirm": "Gõ {{count}} để xác nhận",
     "button": "Hoàn tác {{count}} đơn",
-    "next": "Xem trước lô tiếp theo"
+    "next": "Xem trước lô tiếp theo",
+    "reasonTooShort": "Lý do cần ít nhất 10 ký tự — còn thiếu {{left}}."
   },
   "result": {
-    "done": "Đã khôi phục {{restored}} đơn, bỏ qua {{skipped}}."
+    "done": "Đã khôi phục {{restored}} đơn, bỏ qua {{skipped}}.",
+    "logMissing": "{{count}} đơn đã khôi phục nhưng KHÔNG ghi được nhật ký (restore). Trạng thái đơn đã đúng; báo kỹ thuật kiểm log API."
   }
 }

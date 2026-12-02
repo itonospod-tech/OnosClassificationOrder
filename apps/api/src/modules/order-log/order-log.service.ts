@@ -65,8 +65,12 @@ export class OrderLogService {
     }
   }
 
-  async writeMany(rows: WriteParams[]): Promise<void> {
-    if (rows.length === 0) return;
+  /**
+   * Batch write. Like `write()` it never throws (logging must not block the action); it returns whether the
+   * rows were stored, for the callers that must SAY when the audit trail is missing (bulk undo).
+   */
+  async writeMany(rows: WriteParams[]): Promise<boolean> {
+    if (rows.length === 0) return true;
     try {
       await this.repo.createMany(
         rows.map((p) => ({
@@ -87,8 +91,10 @@ export class OrderLogService {
           ...(p.ctx?.source ? { source: p.ctx.source } : {}),
         })),
       );
+      return true;
     } catch (err) {
       console.warn('[order-log] writeMany failed', err);
+      return false;
     }
   }
 
