@@ -7689,16 +7689,27 @@ export class OrderService implements OnModuleInit {
    * có `assignee = user._id`. Roles khác (Admin/Leader/...) bypass.
    */
   /**
-   * Who may read ONE order (detail + its history, PR #77 bug 6): Designer — only an order they hold. Every other
-   * role: unchanged (no per-order check). 403 like the detail always answered.
+   * Who may read ONE order (detail + its history, PR #77 debt D13): Designer — only an order they hold;
+   * Fulfillment — only an order of their factory, now (`factoryId`) or originally (`originalFactoryId`, an order
+   * transferred out) — the same rule as the scan page (`getByProductionId`). A Fulfillment account without a
+   * factory sees none. Every other role: unchanged (no per-order check). 403 like the detail always answered.
    */
-  private assertCanReadOrder(doc: { assignee?: unknown } | null, roleName?: RoleType, userId?: string): void {
+  private assertCanReadOrder(
+    doc: { assignee?: unknown; factoryId?: unknown; originalFactoryId?: unknown } | null,
+    roleName?: RoleType,
+    userId?: string,
+    fulfillmentFactoryId?: string,
+  ): void {
     if (roleName === RoleType.Designer) {
       if (!userId || !doc || doc.assignee !== userId) throw new ForbiddenException('Task không thuộc bạn.');
+    } else if (roleName === RoleType.Fulfillment) {
+      const own = fulfillmentFactoryId ? String(fulfillmentFactoryId) : '';
+      const inFactory = !!own && !!doc && (String(doc.factoryId ?? '') === own || String(doc.originalFactoryId ?? '') === own);
+      if (!inFactory) throw new ForbiddenException('Đơn không thuộc xưởng của bạn.');
     }
   }
 
-  async getOrderById(id: string, roleName?: RoleType, userId?: string): Promise<{ success: true; data: unknown }> {
+  async getOrderById(id: string, roleName?: RoleType, userId?: string, fulfillmentFactoryId?: string): Promise<{ success: true; data: unknown }> {
     const doc = await this.orderModel
       .findById(id)
       .populate('factory', 'name shortName')
@@ -7707,7 +7718,7 @@ export class OrderService implements OnModuleInit {
       .lean();
     if (!doc) throw new NotFoundException('Order not found');
 
-    this.assertCanReadOrder(doc as never, roleName, userId);
+    this.assertCanReadOrder(doc as never, roleName, userId, fulfillmentFactoryId);
     return { success: true, data: doc };
   }
 
@@ -8313,11 +8324,11 @@ export class OrderService implements OnModuleInit {
     }));
   }
 
-  async getLogs(orderId: string, dto: GetOrderLogsDto, roleName?: RoleType, userId?: string) {
-    // Designer: same per-order rule as `getOrderById` (PR #77 bug 6).
-    if (roleName === RoleType.Designer) {
-      const doc = await this.orderModel.findById(orderId, { assignee: 1 }).lean();
-      this.assertCanReadOrder(doc as never, roleName, userId);
+  async getLogs(orderId: string, dto: GetOrderLogsDto, roleName?: RoleType, userId?: string, fulfillmentFactoryId?: string) {
+    // Designer / Fulfillment: same per-order rule as `getOrderById` (PR #77 bug 6 + debt D13).
+    if (roleName === RoleType.Designer || roleName === RoleType.Fulfillment) {
+      const doc = await this.orderModel.findById(orderId, { assignee: 1, factoryId: 1, originalFactoryId: 1 }).lean();
+      this.assertCanReadOrder(doc as never, roleName, userId, fulfillmentFactoryId);
     }
     // Price-hidden roles: the rows about a price field carry the price as a VALUE (before/after) — leave them out
     // of the query so page and total agree (the response interceptor drops them too, as a safety net).
