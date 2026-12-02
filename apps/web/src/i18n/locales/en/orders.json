@@ -499,7 +499,8 @@
       "factory": "Factory · Fabric · Machine",
       "print": "Print status",
       "productionError": "Factory error",
-      "assignee": "Assignee"
+      "assignee": "Assignee",
+      "status": "Status"
     },
     "short": {
       "priority": "Priority",

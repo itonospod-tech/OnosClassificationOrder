@@ -309,6 +309,21 @@ const ROUTE_ONLY_PAGES: { to: string; perm: string }[] = [
 ];
 
 /**
+ * Pages reached only by URL that are reserved to exact ROLES (no permission code exists for them). The route
+ * guard (`RequirePagePermission`) refuses every other role up front instead of each page showing its own
+ * "SuperAdmin only" line — the API refuses them too.
+ */
+const ROUTE_ROLE_ONLY_PAGES: Record<string, string[]> = {
+  [PATHS.TOOL_QUEUE_RETURN]: [RoleType.SuperAdmin],
+  [PATHS.BULK_UNDO]: [RoleType.SuperAdmin],
+};
+
+/** Roles a page is reserved to, or undefined when the page is not role-restricted. */
+export function pageOnlyForRoles(path: string): string[] | undefined {
+  return ROUTE_ROLE_ONLY_PAGES[path.split('?')[0]];
+}
+
+/**
  * AUTH-7 — lookup table "page path → permission code", built FROM the menu tree below.
  *
  * Deliberately NOT a second hand-written mapping: keeping menu and routes in sync
@@ -444,7 +459,13 @@ function buildMainItems(
     ...lines.map(({ code, icon }) => ({
       key: `line-${code}`,
       label: t(`sidebar.nav.lines.${code}`),
-      to: to(withQuery(PATHS.ORDERS_WORKSHOP, `productLine=${code}`)),
+      // Like "All orders": opens the view the person used last, and stays lit on the other one (the
+      // flat table filters on `?productLine=` too).
+      to: to(withQuery(orderView === 'flat' ? PATHS.ORDERS_CLASSIC : PATHS.ORDERS_WORKSHOP, `productLine=${code}`)),
+      alsoActiveOn: [
+        to(withQuery(PATHS.ORDERS_WORKSHOP, `productLine=${code}`)),
+        to(withQuery(PATHS.ORDERS_CLASSIC, `productLine=${code}`)),
+      ],
       icon,
       perm: 'page.orders',
       subgroup: 'lines' as const,

@@ -41,12 +41,13 @@ test('designer: wallet / undo / tool-queue-return are not in the menu and their 
   await expect(page).not.toHaveURL(/\/adm\/wallets/);
   await expect(page.getByRole('heading', { name: 'Seller wallets' })).toHaveCount(0);
 
+  // Both pages are refused by the route guard itself (PR #77 debt D7: `pageOnlyForRoles`), before the page renders.
   await page.goto('/adm/bulk-undo');
-  await expect(page.getByText('Only SuperAdmin can use this page.')).toBeVisible();
+  await expect(page.getByText('You do not have access to this page')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview' })).toHaveCount(0);
 
   await page.goto('/adm/tool-queue-return');
-  await expect(page.getByText('SuperAdmin only.')).toBeVisible();
+  await expect(page.getByText('You do not have access to this page')).toBeVisible();
 
   // The server says no as well (the screen is only the second lock).
   const now = Date.now();
