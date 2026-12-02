@@ -112,7 +112,7 @@ Toggle **ĐỘC LẬP với `flowType`** (bật được cho mọi loại luồn
 
 ### 2.2e Cờ "Cho In đẩy về Soát tool" theo xưởng (`FactoryEntity.allowToolCheckRework` — 2026-10-05, MẶC ĐỊNH TẮT)
 
-Switch trong dialog sửa xưởng `FactoryTab.tsx`, ĐỘC LẬP với `flowType`/`skipToolCheck`. Bật → kanban của công nhân **In** xưởng đó có thêm đích "Soát tool" ở `ReworkBackDialog` (đơn về Support, marker support-hold — xem `ToolCheckWorkflow.md §2.1`). BE `resolveTransition` chặn 400 khi cờ tắt hoặc công đoạn ≠ In (không tin FE). Cache `getFactoryToolCheckReworkSync` cùng TTL 60s; FE đọc cờ qua `GET /factories/options` (`allowToolCheckRework`, mở cho mọi nhân viên) trong `factoryOptionsStore`. Thí nghiệm một xưởng (In Mê Linh) — `documents/Plans/ToolCheck-Redesign.md`.
+Switch trong dialog sửa xưởng `FactoryTab.tsx`, ĐỘC LẬP với `flowType`/`skipToolCheck`. Bật → kanban của công nhân **In** xưởng đó có thêm đích "Soát tool" ở `ReworkBackDialog` (đơn về Support, ghi CÙNG báo lỗi như ô bảng qua `OrderService.buildToolCheckReport` — mã lỗi tool-check, marker, `productionErrorCount++`, log; đơn đã chờ Support thì bấm lần 2 bị chặn — xem `ToolCheckWorkflow.md §2.1`). BE `resolveTransition` chặn 400 khi cờ tắt hoặc công đoạn ≠ In (không tin FE); chip ở FE đọc cờ theo xưởng của ĐƠN. Cache `getFactoryToolCheckReworkSync` cùng TTL 60s; FE đọc cờ qua `GET /factories/options` (`allowToolCheckRework`, mở cho mọi nhân viên) trong `factoryOptionsStore`. Thí nghiệm một xưởng (In Mê Linh) — `documents/Plans/ToolCheck-Redesign.md`.
 
 ### 2.2d Cờ "Bỏ qua soát tool" theo xưởng (`FactoryEntity.skipToolCheck` — 2026-09-18)
 

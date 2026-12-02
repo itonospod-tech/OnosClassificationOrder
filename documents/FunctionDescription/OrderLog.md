@@ -57,8 +57,8 @@ Mục tiêu: forensic — không xóa, không TTL (volume xưởng nhỏ, cần 
 | Method | Mục đích |
 |--------|----------|
 | `write({ orderId, action, field?, before?, after?, ctx? })` | Ghi 1 row. Try-catch nuốt lỗi (logging không bao giờ block user action). |
-| `writeMany(rows)` | Bulk insert (import / bulk_update). |
-| `listByOrder(orderId, dto)` | Query logs theo orderId + filter `action` / `field` + paginate, sort `createdAt desc`. |
+| `writeMany(rows)` | Bulk insert (import / bulk_update). Cũng nuốt lỗi như `write()` nhưng **trả `boolean`** (đã ghi được chưa) cho nơi phải BÁO khi mất nhật ký — Hoàn tác hàng loạt (`Orders.md §27`, cờ `logMissing`). Ghi `impersonatorId`/`impersonatorName` như `write()`. |
+| `listByOrder(orderId, dto, { excludeFields? })` | Query logs theo orderId + filter `action` / `field` + paginate, sort `createdAt desc`. `excludeFields` loại các dòng về những field đó khỏi CẢ trang lẫn `total` (dùng cho field giá với role ẩn giá — §5). |
 
 `AuditContext` truyền vào `write` từ controller:
 ```ts
@@ -79,6 +79,7 @@ type AuditContext = {
 | `OrderService.deleteOrder(id, ctx)` | `delete` | không có field/before/after |
 | `OrderService.updateField(id, dto, role, ctx)` | `update` | `{ field, before: orderCũ[field], after: newValue }` |
 | `OrderService.bulkUpdateField(dto, role, ctx)` | `bulk_update` | 1 row per matched order, mỗi row có `before/after` riêng |
+| `OrderService.bulkAssignDesigner` / `claimDesignerTasks` (Gán design / Designer tự nhận) | `bulk_update` | `field='assignee'`, `before` = **designer đang giữ đơn trước khi gán** (null nếu chưa ai giữ — đơn `rejected` vẫn còn người trả lại), `after` = người được gán. Sửa 23/11/2026 (PR #77 debt D4): trước đó luôn ghi `before: null` nên Hoàn tác đọc sai "ai giữ trước". Auto-gán (`autoAssignAfterImport` / `applyAutoAssignPlan`) chỉ nhận đơn chưa ai giữ nên `before: null` là đúng. |
 | `OrderService.forceCompleteOrder(id, role, ctx)` | `force_complete` | `field='fulfillmentCompletedAt'`, `before` = chặng đơn đang đứng, `after = { completedAt, start, steps[] }` — SuperAdmin ép đơn về đã hoàn thành sản xuất, xem `Orders.md §23` |
 | `OnospodIssueService.createIssue(id, description, file, ctx)` | `report_issue` | `field='onospodIssue'`, `before=null`, `after = { issueId, description, fileUrl }` — Admin bấm "Báo khách" gửi issue lỗi file sang OnosPod bằng tài khoản hệ thống; người bấm thật chỉ có ở dòng log này, xem `Orders.md §9f` |
 | `OrderService.importOrders(dto, ctx)` | `import` | 1 row summary per inserted/updated order: `after = { productionId, type, isMapped, _subAction: 'create'|'update' }`. **Re-import đơn đã tồn tại**: thêm 1 row riêng cho MỖI field bị ghi đè giá trị khác so với trước (`field` + `before` + `after` — cùng shape `updateField()` nên FE render diff bình thường). So sánh ổn định qua `stableStringifyForDiff()` (key-sort trước khi stringify, tránh false-positive do thứ tự key object như `designs` khác nhau). Field bị đổi thường gặp: `factoryId`/`machineTypeId`/`type`/`color`/`size`/`designs`/`designsOriginal`/`mockupUrl` — các field này KHÔNG được bảo vệ khỏi ghi đè khi re-import (khác `toolResult`/`fabricType`/`machineNumber` — insert-only), log lại để truy vết thay vì chặn. Xem `Orders.md` phần OnosPod import. |
@@ -93,7 +94,8 @@ Trong mọi case, log push **fire-and-forget** (`void`) để không chặn resp
 
 | Quyền | Role |
 |-------|------|
-| Xem log | **Mọi user đã đăng nhập** (`@Auth([])` — RolesGuard pass khi roles rỗng). Trước đây giới hạn SuperAdmin/Admin/Manager/Support; đã mở cho tất cả role vì lịch sử đơn cần cho cả Designer/Fulfillment tra cứu. |
+| Xem log | **Mọi user đã đăng nhập** (`@Auth([])` — RolesGuard pass khi roles rỗng). Trước đây giới hạn SuperAdmin/Admin/Manager/Support; đã mở cho tất cả role vì lịch sử đơn cần cho cả Designer/Fulfillment tra cứu. **Ngoại lệ** (cùng luật `GET /orders/:id`, chung hàm `OrderService.assertCanReadOrder`, khác → 403): **Designer** chỉ xem log đơn mình đang giữ (`assignee` = mình — PR #77 bug 6); **Fulfillment** chỉ xem đơn thuộc xưởng mình, hiện tại (`factoryId`) HOẶC gốc (`originalFactoryId` — đơn đã chuyển đi), giống trang quét mã; tài khoản Fulfillment không có xưởng → không xem được đơn nào (PR #77 debt D13, 23/11/2026). Role khác không đổi. |
+| Giá | Role ẩn giá (`PRICE_HIDDEN_ROLES` — Designer/DesignerLeader/Fulfillment, `Orders.md §26`): dòng log về field giá (`baseCost`, `shipCost`…) bị LOẠI khỏi kết quả và `total` (giá nằm ở GIÁ TRỊ `before/after`, interceptor chỉ xoá theo KEY); interceptor cũng bỏ các dòng đó làm lưới an toàn. |
 
 Response: `{ success, data: ProductionOrderLog[], total }`
 
