@@ -76,9 +76,9 @@ const isWebLink = (value: string) => {
  *  1. Form → 2. Review (re-reads the wallet from the server, shows balance before → after, and for large
  *     amounts asks for a tick) → 3. Result (what the server actually wrote).
  *  - One idempotency key (`requestId`) is made when the dialog opens and re-sent on every retry, so a double
- *    click or a retry after a timeout cannot write twice; the server answers `replayed` instead. The key is
- *    replaced only if the MODE or the AMOUNT changed after an attempt (otherwise the server would rightly refuse a
- *    different amount under the old key). Editing the note or the reference does NOT mint a new key — doing so
+ *    click or a retry after a timeout cannot write twice; the server answers `replayed` instead. Each MODE +
+ *    AMOUNT gets its own key for the life of the dialog (a different amount under the old key would rightly be
+ *    refused), and going back to an amount already sent re-sends ITS key: A lost → B → A again writes A once. Editing the note or the reference does NOT mint a new key — doing so
  *    was a double-spend hole, because a retry after a lost connection with a corrected note looked like a new
  *    operation to the server.
  *  - The submit button is locked from the click until the answer, and the dialog cannot be dismissed meanwhile.

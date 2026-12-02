@@ -8,7 +8,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { call } from '../support/api';
 import { customer, walletTxns } from '../support/db';
-import { knownBug } from '../support/known';
 import { seedSeller } from '../support/seed';
 import { loginAs } from '../support/ui';
 
@@ -283,9 +282,7 @@ test.describe('wallet top-up / adjust', () => {
     await confirmButton(dialog).click();
     await expect(dialog.getByText(/Written successfully|An earlier attempt/)).toBeVisible();
 
-    // Expected once: 1000 + 500. The bug credits it twice (2000) under two request ids.
-    // known bug present on main, not fixed in release 07/11 — everything above must still work.
-    knownBug();
+    // Expected once: 1000 + 500 (the bug credited it twice under two request ids; fixed by PR #77 debt D13).
     expect(await balanceOf(seller._id)).toBe(1500);
   });
 
