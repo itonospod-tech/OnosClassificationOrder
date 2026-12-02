@@ -92,11 +92,14 @@ export class OrderLogService {
     }
   }
 
-  async listByOrder(orderId: string, dto: GetOrderLogsDto): Promise<GetOrderLogsResDto> {
+  /** `excludeFields`: rows about these fields are left out of the page AND the total (price fields for price-hidden roles). */
+  async listByOrder(orderId: string, dto: GetOrderLogsDto, opts: { excludeFields?: readonly string[] } = {}): Promise<GetOrderLogsResDto> {
     const { page, limit, sort, order } = dto;
     const filter: Record<string, unknown> = { orderId };
     if (dto.action) filter.action = dto.action;
-    if (dto.field) filter.field = dto.field;
+    const exclude = opts.excludeFields?.length ? [...opts.excludeFields] : null;
+    if (dto.field) filter.field = exclude?.includes(dto.field) ? { $in: [] } : dto.field;
+    else if (exclude) filter.field = { $nin: exclude };
 
     const { data, total } = await this.repo.findAllAndCount(filter, {
       paging: { skip: limit * (page - 1), limit },

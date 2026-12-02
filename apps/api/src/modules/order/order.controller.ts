@@ -1316,13 +1316,19 @@ export class OrderController {
   }
 
   @Get(':id/logs')
-  // Lịch sử đơn cho MỌI user đã đăng nhập xem (roles rỗng → RolesGuard pass).
+  // Lịch sử đơn cho MỌI user đã đăng nhập xem (roles rỗng → RolesGuard pass) — trừ Designer (chỉ đơn mình
+  // đang giữ), cùng luật `GET /orders/:id` (PR #77 bug 6). Dòng log giá bị loại cho role ẩn giá.
   @Auth([])
   @ApiOperation({ summary: 'List audit log entries for an order (Phase 3)' })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: GetOrderLogsResDto })
-  async getLogs(@Param('id') id: string, @Query() dto: GetOrderLogsDto): Promise<GetOrderLogsResDto> {
-    return this.orderService.getLogs(id, dto);
+  async getLogs(
+    @Param('id') id: string,
+    @Query() dto: GetOrderLogsDto,
+    @AuthUser() user: UserDocument,
+  ): Promise<GetOrderLogsResDto> {
+    this.logger.info({ message: JSON.stringify({ method: 'GET', url: `/orders/${id}/logs`, userId: user?._id }) });
+    return this.orderService.getLogs(id, dto, user?.role?.name, user?._id ? String(user._id) : undefined);
   }
 
   // Public — không cần JWT, để tool ngoài duyệt thiết kế gọi trực tiếp. Trả về

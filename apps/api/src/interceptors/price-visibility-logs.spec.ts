@@ -4,12 +4,6 @@ import { PRICE_FIELD_KEYS, RoleType } from 'shared';
 import { PriceVisibilityInterceptor, stripPriceFields } from './price-visibility.interceptor';
 
 /**
- * Known bug (expected to fail). `STRICT_KNOWN=1` runs it as a normal test, to read the exact failure it hits
- * and check it fails for the right reason. Flip to `it` once the bug is fixed.
- */
-const itKnown = process.env.STRICT_KNOWN ? it : it.failing;
-
-/**
  * PR #77 report, bug 6 (present before the PR): a Designer no longer sees `baseCost` on the order list and
  * detail, but `GET /orders/:id/logs` still answers `{ field: 'baseCost', before: 5.09, after: 6 }` — the
  * interceptor drops price KEYS, and in a log row the price is a VALUE under `before`/`after`.
@@ -29,14 +23,14 @@ const run = async (role: string, body: unknown) => {
   return lastValueFrom(new PriceVisibilityInterceptor().intercept(ctx as never, { handle: () => of(body) }) as never);
 };
 
-describe('bug 6 — price in order-log rows (pre-existing)', () => {
-  // known bug present on main, not fixed in release 07/11 — flip to it() when fixed
-  itKnown.each(PRICE_FIELD_KEYS)("stripPriceFields hides before/after of a '%s' log row", (field) => {
+describe('bug 6 — price in order-log rows (fixed, D13)', () => {
+  // Was a known bug; fixed by PR #77 debt D13.
+  it.each(PRICE_FIELD_KEYS)("stripPriceFields hides before/after of a '%s' log row", (field) => {
     expect(leakedPriceValues(stripPriceFields(logsBody([priceRow(field)])))).toEqual([]);
   });
 
-  // known bug present on main, not fixed in release 07/11 — flip to it() when fixed
-  itKnown('Designer through the interceptor: no price value in the logs response', async () => {
+  // Was a known bug; fixed by PR #77 debt D13.
+  it('Designer through the interceptor: no price value in the logs response', async () => {
     const out = await run(RoleType.Designer, logsBody([priceRow('baseCost'), priceRow('shipCost')]));
     expect(leakedPriceValues(out)).toEqual([]);
   });
@@ -67,5 +61,15 @@ describe('bug 6 — price in order-log rows (pre-existing)', () => {
     const detail = { success: true, data: { _id: 'O1', baseCost: 5.09, productConfig: { minCost: 1, maxCost: 2, fullName: 'Tee' } } };
     expect(await run(RoleType.Designer, list)).toEqual({ success: true, data: [{ _id: 'O1', size: 'M' }], total: 1 });
     expect(await run(RoleType.Designer, detail)).toEqual({ success: true, data: { _id: 'O1', productConfig: { fullName: 'Tee' } } });
+  });
+
+  it('a dotted log field ending in a price key is dropped too; a non-price dotted field is kept', () => {
+    const body = logsBody([
+      { _id: 'L5', orderId: 'O1', action: 'update', field: 'pricing.baseCost', before: 1, after: 2 },
+      { _id: 'L6', orderId: 'O1', action: 'update', field: 'fulfillmentStages.print.status', before: 'waiting', after: 'done' },
+    ]);
+    const out = stripPriceFields(body) as { data: Array<Record<string, unknown>> };
+    expect(out.data.map((r) => r._id)).toEqual(['L6']); // the price row is dropped whole, the other kept as is
+    expect(out.data[0]).toMatchObject({ before: 'waiting', after: 'done' });
   });
 });

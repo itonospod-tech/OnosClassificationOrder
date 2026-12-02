@@ -5,7 +5,6 @@
 import { expect, test } from '@playwright/test';
 
 import { call } from '../support/api';
-import { knownBug } from '../support/known';
 import { ago, logRow, seedLogs, seedOrder, user } from '../support/seed';
 import { loginAs } from '../support/ui';
 
@@ -80,8 +79,7 @@ test('designer: the order history tab shows no baseCost values (bug 6)', async (
   await row.getByRole('button', { name: 'History' }).click();
   const dialog = page.getByRole('dialog', { name: `Change history — ${mine.productionId}` });
   await expect(dialog.getByText(/\d+ entries/)).toBeVisible();
-  // known bug present on main, not fixed in release 07/11 — the history must open first.
-  knownBug();
+  // Was a known bug (bug 6), fixed by PR #77 debt D13: the price rows are dropped for price-hidden roles.
   await expect(dialog).not.toContainText('baseCost');
   await expect(dialog).not.toContainText('5.09');
 });
@@ -105,7 +103,6 @@ test("designer: another designer's order — its history must be blocked too (bu
   const others = await seedAssigned('designer2');
   const token = await loginAs(page, 'designer');
   const logs = await call(token, 'GET', `/orders/${others._id}/logs`);
-  // known bug present on main, not fixed in release 07/11
-  knownBug();
+  // Was a known bug (bug 6), fixed by PR #77 debt D13: same ownership rule as the order detail.
   expect(logs.status, 'history of an order that is not yours').toBe(403);
 });

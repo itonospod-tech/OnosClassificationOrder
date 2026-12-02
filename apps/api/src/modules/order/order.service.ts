@@ -147,6 +147,7 @@ import {
   HOLD_REASON_WAITING_ADDRESS,
   HOLD_REASON_WAITING_DESIGN,
   HoldSource,
+  isPriceHiddenRole,
   isSystemOnlyPriority,
   isVariationColorLabel,
   LIFECYCLE_STAGE_KEYS,
@@ -156,6 +157,7 @@ import {
   ORDER_PRIORITIES_SETTABLE,
   OrderPriority,
   parseProductionIdFromCuttingFilename,
+  PRICE_FIELD_KEYS,
   PRODUCT_LINE_WINDOW_DAYS,
   PRODUCT_LINES,
   PRODUCT_PRINT_AREA_LABEL_MAP,
@@ -227,9 +229,9 @@ import {
   type OrderLogFinder,
   runToolQueueReturn,
   type ToolQueueDoc,
-  type ToolQueueReviewGate,
   toolQueueReturnEligibility,
   toolQueueReturnWriteFilter,
+  type ToolQueueReviewGate,
   toolQueueStalled,
 } from './tool-queue-return.logic';
 
@@ -7671,6 +7673,16 @@ export class OrderService implements OnModuleInit {
    * Single-order fetch cho detail dialog. Designer (sub) chỉ get được task
    * có `assignee = user._id`. Roles khác (Admin/Leader/...) bypass.
    */
+  /**
+   * Who may read ONE order (detail + its history, PR #77 bug 6): Designer — only an order they hold. Every other
+   * role: unchanged (no per-order check). 403 like the detail always answered.
+   */
+  private assertCanReadOrder(doc: { assignee?: unknown } | null, roleName?: RoleType, userId?: string): void {
+    if (roleName === RoleType.Designer) {
+      if (!userId || !doc || doc.assignee !== userId) throw new ForbiddenException('Task không thuộc bạn.');
+    }
+  }
+
   async getOrderById(id: string, roleName?: RoleType, userId?: string): Promise<{ success: true; data: unknown }> {
     const doc = await this.orderModel
       .findById(id)
@@ -7680,11 +7692,7 @@ export class OrderService implements OnModuleInit {
       .lean();
     if (!doc) throw new NotFoundException('Order not found');
 
-    if (roleName === RoleType.Designer) {
-      if (!userId || (doc as { assignee?: string }).assignee !== userId) {
-        throw new ForbiddenException('Task không thuộc bạn.');
-      }
-    }
+    this.assertCanReadOrder(doc as never, roleName, userId);
     return { success: true, data: doc };
   }
 
@@ -8290,8 +8298,15 @@ export class OrderService implements OnModuleInit {
     }));
   }
 
-  async getLogs(orderId: string, dto: GetOrderLogsDto) {
-    const result = await this.orderLogService.listByOrder(orderId, dto);
+  async getLogs(orderId: string, dto: GetOrderLogsDto, roleName?: RoleType, userId?: string) {
+    // Designer: same per-order rule as `getOrderById` (PR #77 bug 6).
+    if (roleName === RoleType.Designer) {
+      const doc = await this.orderModel.findById(orderId, { assignee: 1 }).lean();
+      this.assertCanReadOrder(doc as never, roleName, userId);
+    }
+    // Price-hidden roles: the rows about a price field carry the price as a VALUE (before/after) — leave them out
+    // of the query so page and total agree (the response interceptor drops them too, as a safety net).
+    const result = await this.orderLogService.listByOrder(orderId, dto, isPriceHiddenRole(roleName) ? { excludeFields: PRICE_FIELD_KEYS } : {});
 
     // Log `assignee` lưu raw userId → resolve sang fullName để FE hiển thị tên
     // (chạy server-side nên đúng cho MỌI viewer, kể cả role không có quyền xem

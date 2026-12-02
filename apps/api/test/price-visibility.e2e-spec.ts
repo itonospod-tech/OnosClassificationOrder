@@ -10,6 +10,7 @@ import request from 'supertest';
 
 import { OnospodHoldSyncService } from '../src/modules/order/onospod-hold-sync.service';
 import { OnospodImportService } from '../src/modules/order/onospod-import.service';
+import { OnospodIssueService } from '../src/modules/order/onospod-issue.service';
 import { OrderController } from '../src/modules/order/order.controller';
 import { OrderService } from '../src/modules/order/order.service';
 import { ShippingLabelPdfService } from '../src/modules/order/shipping-label-pdf.service';
@@ -29,11 +30,6 @@ import { RateLimiterService } from '../src/shared/services/rate-limiter.service'
  */
 const SECRET = 'price-visibility-e2e-only';
 
-/**
- * Known bug (expected to fail). `STRICT_KNOWN=1` runs it as a normal test, to read the exact failure it hits
- * and check it fails for the right reason. Flip to `it` once the bug is fixed.
- */
-const itKnown = process.env.STRICT_KNOWN ? it : it.failing;
 const SESSION = 's1';
 
 @Injectable()
@@ -114,6 +110,7 @@ describe('price visibility over HTTP (e2e)', () => {
         },
         { provide: OnospodImportService, useValue: {} },
         { provide: OnospodHoldSyncService, useValue: {} },
+        { provide: OnospodIssueService, useValue: {} },
         { provide: ShippingLabelPdfService, useValue: {} },
         { provide: 'winston', useValue: { info: () => undefined, warn: () => undefined, error: () => undefined } },
         { provide: RoleService, useValue: {} },
@@ -153,8 +150,8 @@ describe('price visibility over HTTP (e2e)', () => {
   });
 
   describe('/api/v1/orders/O1/logs (PR #77 report, bug 6 — pre-existing)', () => {
-    // known bug present on main, not fixed in release 07/11 — flip to it() when fixed
-    itKnown.each([RoleType.Designer, RoleType.DesignerLeader, RoleType.Fulfillment])('%s: no before/after of a price field', async (role) => {
+    // Was a known bug (PR #77 report, bug 6); fixed by PR #77 debt D13.
+    it.each([RoleType.Designer, RoleType.DesignerLeader, RoleType.Fulfillment])('%s: no before/after of a price field', async (role) => {
       const res = await get('/api/v1/orders/O1/logs', role).expect(200);
       expect(priceLogValues(res.body)).toEqual([]);
     });
