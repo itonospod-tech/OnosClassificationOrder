@@ -47,6 +47,7 @@ function buildActionBadge(
     restore: { label: t('actionBadge.restore'), variant: 'success' },
     rework_back: { label: t('actionBadge.reworkBack'), variant: 'warning' },
     report_issue: { label: t('actionBadge.reportIssue'), variant: 'warning' },
+    change_product: { label: t('actionBadge.changeProduct'), variant: 'warning' },
   };
 }
 
@@ -89,6 +90,14 @@ function buildFieldLabel(t: TFunction<'orderLog'>): Record<string, string> {
     size: t('fieldLabel.size'),
     quantity: t('fieldLabel.quantity'),
     status: t('fieldLabel.status'),
+    // Đổi sản phẩm (Orders.md §28) — snapshot của change_product + cảnh báo Pod lệch.
+    product: t('fieldLabel.product'),
+    productConfigId: t('fieldLabel.productConfigId'),
+    originalFactoryId: t('fieldLabel.originalFactoryId'),
+    productLine: t('fieldLabel.productLine'),
+    baseCost: t('fieldLabel.baseCost'),
+    podType: t('fieldLabel.podType'),
+    note: t('fieldLabel.note'),
   };
 }
 
@@ -145,6 +154,20 @@ const FULFILLMENT_STATUS_COLOR: Record<string, string> = {
 const FULFILLMENT_STAGE_STATUS_RE = /^fulfillmentStages\.(.+)\.status$/;
 
 /** Nhãn cho field key (gồm key động của fulfillment stage). */
+/** Log change_product: các key đã đổi — `reason`/`podTypeAtChange` hiện riêng / không hiện. */
+function productChangeEntries(before: unknown, after: unknown): Array<{ key: string; before: unknown; after: unknown }> {
+  const b = (before && typeof before === 'object' ? before : {}) as Record<string, unknown>;
+  const a = (after && typeof after === 'object' ? after : {}) as Record<string, unknown>;
+  return Object.keys(a)
+    .filter((k) => k !== 'reason' && k !== 'podTypeAtChange')
+    .map((key) => ({ key, before: b[key], after: a[key] }));
+}
+
+function productChangeReason(after: unknown): string | undefined {
+  const r = after && typeof after === 'object' ? (after as Record<string, unknown>).reason : undefined;
+  return typeof r === 'string' && r.trim() ? r : undefined;
+}
+
 function fieldLabelFor(field: string, t: TFunction<'orderLog'>): string {
   const m = field.match(FULFILLMENT_STAGE_STATUS_RE);
   if (m) {
@@ -437,6 +460,28 @@ export function OrderLogTimelineDialog({ open, onOpenChange, orderId, production
                           <span className="text-muted-foreground">{t('timeline.reasonLabel')} </span>
                           <span className="text-foreground">{resolveDisplay(undefined, log.after).text}</span>
                         </div>
+                      </div>
+                    )}
+
+                    {/* Đổi sản phẩm (Orders.md §28): before/after là object theo field → cũ → mới + lý do. */}
+                    {log.action === 'change_product' && (
+                      <div className="space-y-1 text-xs">
+                        {productChangeEntries(log.before, log.after).map(({ key, before, after }) => (
+                          <div key={key} className="flex flex-wrap items-center gap-1">
+                            <span className="text-muted-foreground">{fieldLabelFor(key, t)}:</span>
+                            <span className="text-destructive line-through">{resolveDisplay(key, before).text}</span>
+                            <span className="text-muted-foreground">→</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              {resolveDisplay(key, after).text}
+                            </span>
+                          </div>
+                        ))}
+                        {productChangeReason(log.after) && (
+                          <div className="text-[13px] rounded bg-amber-50 dark:bg-amber-500/10 px-2 py-1">
+                            <span className="text-muted-foreground">{t('timeline.reasonLabel')} </span>
+                            <span className="text-foreground">{productChangeReason(log.after)}</span>
+                          </div>
+                        )}
                       </div>
                     )}
 

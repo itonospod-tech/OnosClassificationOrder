@@ -40,6 +40,9 @@ import {
   BulkUpdateOrderFieldResDto,
   CancelOrderDto,
   CancelOrderResDto,
+  ChangeOrderProductDto,
+  ChangeOrderProductPreviewResDto,
+  ChangeOrderProductResDto,
   CheckOrderDesignResDto,
   ClaimDesignerTasksDto,
   CreateOnospodIssueDto,
@@ -146,6 +149,12 @@ export const ORDER_VIEW_ROLES = [
   RoleType.Designer,
   RoleType.Fulfillment,
 ];
+
+/**
+ * Đổi sản phẩm đơn đã map (Orders.md §28) — hẹp hơn ORDER_WRITE_ROLES: không cho
+ * DesignerLeader/Fulfillment (đổi sản phẩm kéo theo xưởng, máy, mã tool).
+ */
+const CHANGE_PRODUCT_ROLES = [RoleType.SuperAdmin, RoleType.Admin, RoleType.Manager, RoleType.Support];
 
 /** "Báo khách" (Orders.md §9f) — MIRROR `REPORT_ISSUE_ROLES` ở `apps/web/src/utils/orderActions.ts`. */
 const REPORT_ISSUE_ROLES = [RoleType.SuperAdmin, RoleType.Admin, RoleType.DesignerLeader, RoleType.Designer];
@@ -666,6 +675,40 @@ export class OrderController {
     @UserAgent() userAgent: string,
   ): Promise<TransferOrderResDto> {
     return this.orderService.transferOrder(id, dto, { user, ip, userAgent });
+  }
+
+  @Get(':id/change-product/preview')
+  @Auth(CHANGE_PRODUCT_ROLES)
+  @ApiOperation({ summary: 'Tên sản phẩm bên Pod lúc này — mở hộp thoại "Đổi sản phẩm" (Orders.md §28)' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ChangeOrderProductPreviewResDto })
+  async previewChangeOrderProduct(
+    @Param('id') id: string,
+    @AuthUser() user: UserDocument,
+  ): Promise<ChangeOrderProductPreviewResDto> {
+    this.logger.info({
+      message: JSON.stringify({ method: 'GET', url: `/orders/${id}/change-product/preview`, userId: user._id }),
+    });
+    return { success: true, data: await this.orderService.previewChangeOrderProduct(id) };
+  }
+
+  @Patch(':id/product')
+  @Auth(CHANGE_PRODUCT_ROLES)
+  @ApiOperation({ summary: 'Đổi sản phẩm của 1 đơn đã map (Orders.md §28)' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ChangeOrderProductResDto })
+  async changeOrderProduct(
+    @Param('id') id: string,
+    @Body() dto: ChangeOrderProductDto,
+    @AuthUser() user: UserDocument,
+    @ClientIp() ip: string,
+    @UserAgent() userAgent: string,
+  ): Promise<ChangeOrderProductResDto> {
+    this.logger.info({
+      message: JSON.stringify({ method: 'PATCH', url: `/orders/${id}/product`, userId: user._id, body: dto }),
+    });
+    const data = await this.orderService.changeOrderProduct(id, dto, { user, ip, userAgent });
+    return { success: true, data } as unknown as ChangeOrderProductResDto;
   }
 
   @Post(':id/cancel')

@@ -9,6 +9,7 @@ import type {
   BulkTransferOrderDto,
   BulkUpdateOrderFieldDto,
   CancelOrderDto,
+  ChangeOrderProductDto,
   ClaimDesignerTasksDto,
   ExportShippingLabelsDto,
   GetBarcodeLabelsDto,
@@ -151,6 +152,16 @@ const getLifecycleTrack = (code: string) => {
 
 const transferOrder = (id: string, data: TransferOrderDto) => {
   return callApi(`/${CONFIG.API_VERSION}/orders/${id}/transfer`, 'patch', data);
+};
+
+/** Đổi sản phẩm của 1 đơn đã map (Orders.md §28). */
+const changeOrderProduct = (id: string, data: ChangeOrderProductDto) => {
+  return callApi(`/${CONFIG.API_VERSION}/orders/${id}/product`, 'patch', data);
+};
+
+/** Tên sản phẩm bên Pod lúc mở hộp thoại "Đổi sản phẩm". */
+const previewChangeOrderProduct = (id: string) => {
+  return callApi(`/${CONFIG.API_VERSION}/orders/${id}/change-product/preview`, 'get');
 };
 
 const bulkTransferOrders = (data: BulkTransferOrderDto) => {
@@ -320,6 +331,8 @@ export const order = {
   getCancelledOrders,
   getLifecycleTrack,
   transferOrder,
+  changeOrderProduct,
+  previewChangeOrderProduct,
   bulkTransferOrders,
   bulkAssignOrders,
   remapUnmappedOrders,

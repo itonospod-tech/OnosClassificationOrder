@@ -299,6 +299,30 @@
       "sending": "Đang gửi…",
       "submitBtn": "Gửi báo lỗi",
       "success": "Đã gửi báo lỗi cho khách"
+    },
+    "changeProduct": {
+      "title": "Đổi sản phẩm",
+      "podDiffers": "Bên Pod hiện là \"{{podType}}\" — khác sản phẩm đang lưu trên fac. Có thể khách vừa đổi SKU mà lượt import chưa kéo về; kiểm tra trước khi đổi.",
+      "podLookupFailed": "Không tra được Pod lúc này — vẫn đổi được, mốc so sánh sẽ lấy tên đang lưu trên fac.",
+      "productLabel": "Sản phẩm mới",
+      "searchPlaceholder": "Gõ tên sản phẩm (ít nhất 2 ký tự)…",
+      "searching": "Đang tìm…",
+      "noResult": "Không có sản phẩm khớp",
+      "current": "đang dùng",
+      "rowProduct": "Sản phẩm",
+      "rowFactory": "Xưởng",
+      "rowToolCode": "Mã tool",
+      "rowBaseCost": "Giá vốn",
+      "noCost": "không có giá size này",
+      "moveFactory": "Chuyển luôn sang xưởng mặc định của sản phẩm mới",
+      "updateBaseCost": "Cập nhật giá vốn theo giá biến thể (size của đơn)",
+      "reasonLabel": "Lý do",
+      "reasonPlaceholder": "Vd: khách đổi SKU sang bộ cộc tay",
+      "submitBtn": "Đổi sản phẩm",
+      "saving": "Đang lưu…",
+      "success": "Đã đổi sản phẩm",
+      "toolReset": "Mã tool đổi sang {{code}} — đã trả đơn về hàng đợi tool để soát lại",
+      "toolBlocked": "Mã tool đổi sang {{code}} nhưng đơn đã soát tay / đã giao designer / đã vào công đoạn — cần soát lại file theo mã mới bằng tay"
     }
   },
   "filterBar": {
@@ -580,7 +604,9 @@
     "printShippingLabel": "In label giao hàng",
     "shippingLabelNotFound": "Không tải được dữ liệu label cho đơn này (đơn đã hủy?).",
     "shippingLabelNoAddress": "Đơn {{productionId}} chưa có địa chỉ giao — không in label trống. Thử \"Kiểm tra design mới\" hoặc chờ cron kéo địa chỉ từ OnosPod.",
-    "reportIssue": "Báo khách"
+    "reportIssue": "Báo khách",
+    "changeProduct": "Đổi sản phẩm",
+    "changeProductCompleted": "Đơn đã hoàn thành sản xuất — không đổi sản phẩm được"
   },
   "orderActions": {
     "alreadyCancelled": "Đơn đã hủy.",

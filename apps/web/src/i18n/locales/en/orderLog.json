@@ -13,7 +13,8 @@
     "forceComplete": "Marked completed",
     "restore": "Undo",
     "reworkBack": "Sent back",
-    "reportIssue": "Reported to customer"
+    "reportIssue": "Reported to customer",
+    "changeProduct": "Change product"
   },
   "importSubaction": {
     "create": "Created",
@@ -49,7 +50,14 @@
     "fulfillmentStage": "{{stage}} stage",
     "currentFulfillmentStage": "Current stage",
     "fulfillmentStages": "Stage states",
-    "onospodIssue": "OnosPod issue"
+    "onospodIssue": "OnosPod issue",
+    "product": "Product",
+    "productConfigId": "Product config",
+    "originalFactoryId": "Original factory",
+    "productLine": "Product line",
+    "baseCost": "Base cost",
+    "podType": "Product on Pod",
+    "note": "Note"
   },
   "designerStatusLabels": {
     "unassigned": "Unassigned",

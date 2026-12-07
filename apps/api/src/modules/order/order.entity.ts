@@ -231,6 +231,22 @@ export class OrderEntity extends DatabaseEntityAbstract {
   onospodHoldDismissedAt?: Date;
 
   /**
+   * Sản phẩm đổi tay trên fac (Orders.md §28) — import OnosPod giữ nhóm trường
+   * sản phẩm theo luật 3 chiều `decideProductOverride` (`order-product-override.plan.ts`).
+   * `podTypeAtChange` = tên sản phẩm bên Pod lúc sửa tay (mốc so sánh).
+   */
+  @Prop({
+    _id: false,
+    type: raw({ changedAt: Date, podTypeAtChange: String, baseCostChanged: Boolean, conflictPodType: String }),
+  })
+  productOverride?: {
+    changedAt: Date;
+    podTypeAtChange?: string | null;
+    baseCostChanged?: boolean;
+    conflictPodType?: string | null;
+  } | null;
+
+  /**
    * Snapshot địa chỉ ship lấy từ OnosPod — CHỈ dùng cho cron "lấy ngược địa chỉ"
    * khi đơn giữ lý do `HOLD_REASON_WAITING_ADDRESS` (xem
    * `OrderService.getHeldOrdersForRecovery` + `OnospodOrderLookupService`).

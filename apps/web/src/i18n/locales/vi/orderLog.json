@@ -13,7 +13,8 @@
     "forceComplete": "Chuyển hoàn thành",
     "restore": "Hoàn tác",
     "reworkBack": "Đẩy về",
-    "reportIssue": "Báo khách"
+    "reportIssue": "Báo khách",
+    "changeProduct": "Đổi sản phẩm"
   },
   "importSubaction": {
     "create": "Tạo mới",
@@ -49,7 +50,14 @@
     "fulfillmentStage": "Công đoạn {{stage}}",
     "currentFulfillmentStage": "Công đoạn hiện tại",
     "fulfillmentStages": "Trạng thái các công đoạn",
-    "onospodIssue": "Báo lỗi OnosPod"
+    "onospodIssue": "Báo lỗi OnosPod",
+    "product": "Sản phẩm",
+    "productConfigId": "Cấu hình sản phẩm",
+    "originalFactoryId": "Xưởng gốc",
+    "productLine": "Dòng sản phẩm",
+    "baseCost": "Giá vốn",
+    "podType": "Sản phẩm bên Pod",
+    "note": "Ghi chú"
   },
   "designerStatusLabels": {
     "unassigned": "Chưa gán",

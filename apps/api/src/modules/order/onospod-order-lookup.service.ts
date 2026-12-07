@@ -5,6 +5,8 @@ import { Logger } from 'winston';
 
 import { ApiConfigService } from '@/shared/services';
 
+import { fetchPodProductType } from './onospod-qc.client';
+
 // Gateway OnosPod chặn 403 nếu THIẾU header `origin` (verify bằng test gọi
 // thật 2026-07-23: cùng token, có `origin` → 200, thiếu `origin` (kể cả có
 // `referer`) → 403 "Forbidden"). KHÔNG phải lỗi token/password — token vẫn
@@ -392,5 +394,25 @@ export class OnospodOrderLookupService {
     }
 
     return outcome;
+  }
+
+  /**
+   * Tên sản phẩm bên Pod (`product_type.name` của item MRP) theo `productionId`
+   * — mốc `podTypeAtChange` khi đổi sản phẩm tay (Orders.md §28). KHÔNG ném:
+   * chưa cấu hình QC → `{ ok: false }`; lỗi mạng/token → log + `{ ok: false }`;
+   * tra được nhưng không có item khớp → `{ ok: true, podType: null }`.
+   */
+  async lookupPodProductType(productionId: string): Promise<{ ok: true; podType: string | null } | { ok: false }> {
+    const config = this.apiConfigService.onospodQcConfig;
+    if (!config) return { ok: false };
+    try {
+      return { ok: true, podType: await fetchPodProductType(config, productionId) };
+    } catch (err) {
+      this.logger.info({
+        message: `[change-product] tra Pod ${productionId} lỗi: ${err instanceof Error ? err.message : String(err)}`,
+      });
+
+      return { ok: false };
+    }
   }
 }

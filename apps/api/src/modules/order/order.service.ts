@@ -30,6 +30,9 @@ import type {
   BulkUpdateOrderFieldResDto,
   CancelledOrderRow,
   CancelOrderDto,
+  ChangeOrderProductDto,
+  ChangeOrderProductPreview,
+  ChangeOrderProductResult,
   CheckOrderDesignResDto,
   CuttingFileBreakdownRow,
   CuttingFileConflict,
@@ -207,6 +210,7 @@ import { shouldNotifyCustomerOnManualUnhold } from './onospod-hold-sync.plan';
 import { OnospodOrderLookupService } from './onospod-order-lookup.service';
 import { ORDER_PRODUCT_LINE_INDEX, OrderDocument, OrderEntity } from './order.entity';
 import { OrderRepository } from './order.repository';
+import { decideProductOverride, isPrintStarted, stripOverriddenFields } from './order-product-override.plan';
 import { parseTypeFilter, TYPE_NONE_TOKEN } from './parse-type-filter';
 import { productLineCondition } from './product-line-filter';
 import { resolveShippingLabelInfo } from './shipping-label';
@@ -227,11 +231,12 @@ import {
   type OrderLogFinder,
   runToolQueueReturn,
   type ToolQueueDoc,
-  type ToolQueueReviewGate,
   toolQueueReturnEligibility,
   toolQueueReturnWriteFilter,
+  type ToolQueueReviewGate,
   toolQueueStalled,
 } from './tool-queue-return.logic';
+import { matchVariationBySize } from './variation-size-match';
 
 const FIELD_CONFIG_CATEGORY: Record<OrderWorkshopField, WorkshopConfigCategory | null> = {
   printStatus: WorkshopConfigCategory.PrintStatus,
@@ -422,6 +427,17 @@ type DesignReviewProductDoc = {
   printMethod?: string;
   printArea?: ProductPrintArea;
   variations?: ProductVariation[];
+};
+
+/** Field của sản phẩm đích cho `changeOrderProduct` (Orders.md §28). */
+type ChangeProductConfigDoc = DesignReviewProductDoc & {
+  _id: string;
+  fullName: string;
+  factoryId?: string;
+  machineTypeId?: string;
+  fabricType?: string;
+  machineNumber?: string;
+  productLine?: ProductLine;
 };
 
 /** Field cần cho `getNextDesignReviewOrder`/`getDesignReviewOrderByProductionId` — xem `OrderService.toDesignReviewOrder`. */
@@ -3301,6 +3317,157 @@ export class OrderService implements OnModuleInit {
     return {
       success: true,
       data: { matched: dto.ids.length, modified: res.modifiedCount || 0 },
+    };
+  }
+
+  /**
+   * Mở hộp thoại "Đổi sản phẩm": tên sản phẩm bên Pod LÚC NÀY (tra trực tiếp,
+   * không lấy từ lượt import cũ) để FE cảnh báo khi Pod vừa đổi mà cron chưa kéo về.
+   * Đơn không từ Pod (portal/CSV) → không tra.
+   */
+  async previewChangeOrderProduct(id: string): Promise<ChangeOrderProductPreview> {
+    const order = await this.orderModel.findById(id).select({ productionId: 1, onospodOrderId: 1 }).lean();
+    if (!order) throw new NotFoundException('Order not found');
+    if (!order.onospodOrderId) return { podType: null, podLookupFailed: false };
+    const r = await this.onospodOrderLookupService.lookupPodProductType(order.productionId);
+
+    return r.ok ? { podType: r.podType, podLookupFailed: false } : { podType: null, podLookupFailed: true };
+  }
+
+  /**
+   * Nút "Đổi sản phẩm" (Orders.md §28) — map lại 1 đơn ĐÃ MAP sang sản phẩm
+   * khác. `remap-unmapped`/`bulk-assign` chỉ cho đơn chưa có xưởng, `transfer`
+   * chỉ đổi `factoryId`; trước đây phải sửa tay trong DB.
+   *
+   * Ghi trong 1 lần: `type`/`productConfigId`/`isMapped` + máy/số máy/vải/dòng
+   * sản phẩm/xưởng gốc theo sản phẩm mới, `factoryId` khi `moveFactory`,
+   * `baseCost` theo biến thể khớp size khi `updateBaseCost`, và cờ
+   * `productOverride` (mốc `podTypeAtChange` tra trực tiếp từ Pod) để import
+   * không đổi ngược lại — luật ở `order-product-override.plan.ts`.
+   *
+   * Mã tool đổi theo `type` (tool tra `ProductConfig.designReviewCode` qua tên
+   * sản phẩm). Mã khác mà đơn đã có kết quả tool → trả về hàng đợi tool CHỈ khi
+   * an toàn theo đúng luật "Trả đơn về tool" (`toolQueueReturnEligibility`:
+   * chưa ai soát tay, chưa giao designer, chưa vào công đoạn); còn lại báo
+   * `toolBlock` để người bấm soát tay.
+   */
+  async changeOrderProduct(id: string, dto: ChangeOrderProductDto, ctx?: AuditContext): Promise<ChangeOrderProductResult> {
+    const order = await this.orderModel.findById(id).lean();
+    if (!order) throw new NotFoundException('Order not found');
+    this.assertNotCancelled(order as { cancelledAt?: Date | null });
+    if (order.fulfillmentCompletedAt) {
+      throw new BadRequestException('Đơn đã hoàn thành sản xuất — không đổi sản phẩm được.');
+    }
+
+    const pc = await this.productConfigRepository.findOne<ChangeProductConfigDoc>({ _id: dto.productConfigId });
+    if (!pc) throw new NotFoundException('Không tìm thấy sản phẩm');
+    const sameName = (a?: string | null, b?: string | null) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+    if (String(order.productConfigId ?? '') === String(pc._id) && sameName(order.type, pc.fullName)) {
+      throw new BadRequestException('Đơn đã là sản phẩm này.');
+    }
+    if (dto.moveFactory && !pc.factoryId) {
+      throw new BadRequestException('Sản phẩm mới chưa có xưởng mặc định — bỏ tick "Chuyển xưởng" hoặc gán xưởng cho sản phẩm trước.');
+    }
+
+    let newBaseCost: number | undefined;
+    if (dto.updateBaseCost) {
+      const v = matchVariationBySize(pc.variations ?? [], order.size, (x) => x.sku);
+      if (typeof v?.cost !== 'number') {
+        throw new BadRequestException(
+          `Sản phẩm mới không có giá biến thể cho size ${order.size || '—'} — bỏ tick "Cập nhật giá vốn".`,
+        );
+      }
+      newBaseCost = v.cost;
+    }
+
+    // Mốc so 3 chiều cho import: tên Pod lúc này. Tra lỗi / không thấy → giữ mốc
+    // của lần sửa trước, rồi tới tên đang lưu (= tên Pod ở lượt import gần nhất).
+    let podType: string | null = null;
+    if (order.onospodOrderId) {
+      const r = await this.onospodOrderLookupService.lookupPodProductType(order.productionId);
+      if (r.ok) podType = r.podType;
+    }
+    const prevOverride = order.productOverride ?? null;
+    const podTypeAtChange = podType ?? prevOverride?.podTypeAtChange ?? order.type ?? null;
+
+    const designs = (order as { designs?: DesignFields }).designs;
+    const codeOf = (p: DesignReviewProductDoc | null) =>
+      p ? resolveDesignReviewCodeByDesigns(p.sku, designs) ?? (p.designReviewCode?.trim() || null) : null;
+    const toolCodeBefore = codeOf(await this.resolveDesignReviewProduct(order.type));
+    const toolCodeAfter = codeOf(pc);
+
+    const set: Record<string, unknown> = { type: pc.fullName, productConfigId: String(pc._id), isMapped: true };
+    if (pc.factoryId) set.originalFactoryId = pc.factoryId;
+    if (dto.moveFactory) set.factoryId = pc.factoryId;
+    if (pc.machineTypeId) set.machineTypeId = pc.machineTypeId;
+    if (pc.fabricType) set.fabricType = pc.fabricType;
+    if (pc.machineNumber) set.machineNumber = pc.machineNumber;
+    if (pc.productLine) set.productLine = pc.productLine;
+    if (newBaseCost !== undefined) set.baseCost = newBaseCost;
+
+    const prev = order as unknown as Record<string, unknown>;
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(set)) {
+      if (stableStringifyForDiff(prev[k] ?? null) === stableStringifyForDiff(v)) continue;
+      before[k] = prev[k] ?? null;
+      after[k] = v;
+    }
+
+    // Có điều kiện theo `type` lúc đọc: import/người khác đổi đơn giữa chừng → không ghi đè mù.
+    const updated = await this.orderModel
+      .findOneAndUpdate(
+        { _id: id, type: order.type ?? null },
+        {
+          $set: {
+            ...set,
+            productOverride: {
+              changedAt: new Date(),
+              podTypeAtChange,
+              baseCostChanged: newBaseCost !== undefined || !!prevOverride?.baseCostChanged,
+              conflictPodType: null,
+            },
+          },
+        },
+        { new: true },
+      )
+      .lean();
+    if (!updated) throw new ConflictException('Đơn vừa bị thay đổi — tải lại rồi thử lại.');
+
+    void this.orderLogService.write({
+      orderId: id,
+      action: 'change_product',
+      field: 'product',
+      before,
+      after: { ...after, reason: dto.reason, podTypeAtChange },
+      ctx,
+    });
+
+    let toolReset = false;
+    let toolBlock: string | null = null;
+    if ((toolCodeBefore ?? '') !== (toolCodeAfter ?? '')) {
+      const { excludedId, skipIds, gate } = await this.toolQueueContext(true);
+      const toolDoc = updated as unknown as ToolQueueDoc;
+      const block = toolQueueReturnEligibility(toolDoc, excludedId, skipIds, gate);
+      // 'no-tool-result' = tool chưa soát → lần soát tới tự dùng mã mới, không cần làm gì.
+      if (block === null) {
+        toolReset = await this.clearToolResultIfStillEligible(id, toolDoc, ctx);
+        if (!toolReset) toolBlock = 'changed-during-run';
+      } else if (block !== 'no-tool-result') {
+        toolBlock = block;
+      }
+    }
+
+    void this.invalidateListCache();
+    const finalDoc = toolReset ? await this.orderModel.findById(id).lean() : updated;
+
+    return {
+      order: finalDoc as unknown as ChangeOrderProductResult['order'],
+      toolCodeBefore,
+      toolCodeAfter,
+      toolReset,
+      toolBlock,
+      podType,
     };
   }
 
@@ -8371,6 +8538,14 @@ export class OrderService implements OnModuleInit {
       | { orderId: string; action: 'create' | 'update'; after: Record<string, unknown> }
       | { orderId: string; field: string; before: unknown; after: unknown }
     > = [];
+    /** Log của đơn đổi sản phẩm tay (Orders.md §28): Pod mới hơn → theo Pod / cảnh báo lệch. */
+    const overrideLogs: Array<{
+      orderId: string;
+      action: 'import' | 'change_product';
+      field: string;
+      before: unknown;
+      after: unknown;
+    }> = [];
     /**
      * Dedup theo `${designKey}::${sourceUrl}` → 2 đơn cùng design URL chỉ enqueue 1 job.
      * Worker sẽ updateMany cho cả 2 sau khi xử lý xong.
@@ -8544,10 +8719,73 @@ export class OrderService implements OnModuleInit {
             // priority chưa để quyết định auto-gán bên dưới. `heldAt: 1` — đơn
             // đang giữ không bị ghi đè design; `holdReason: 1` — guard snapshot
             // địa chỉ của đơn giữ chờ sửa địa chỉ (cả hai xem ngay dưới).
-            { ...Object.fromEntries(Object.keys(data).map((k) => [k, 1])), priority: 1, heldAt: 1, holdReason: 1 },
+            {
+              ...Object.fromEntries(Object.keys(data).map((k) => [k, 1])),
+              priority: 1,
+              heldAt: 1,
+              holdReason: 1,
+              // Đơn đổi sản phẩm tay (Orders.md §28) — luật 3 chiều ngay dưới.
+              productOverride: 1,
+              'fulfillmentStages.print': 1,
+            },
           )
           .lean();
         const existed = !!beforeDoc;
+        // Đơn đã ĐỔI SẢN PHẨM TAY: Pod chưa đổi → giữ nhóm trường sản phẩm của
+        // fac; Pod đã sửa giống fac → xoá cờ; Pod đổi SAU lần sửa tay → chưa vào
+        // In thì theo Pod (xoá cờ), đã vào In thì giữ fac + cảnh báo 1 lần.
+        // `fabricType`/`machineNumber`/`originalFactoryId` vốn insert-only nên
+        // nhánh "theo Pod" cũng không đổi chúng — y như import đổi type hiện nay.
+        const override = beforeDoc?.productOverride;
+        let clearOverride = false;
+        let conflictPodType: string | undefined;
+        if (beforeDoc && override) {
+          const incomingType = data.type;
+          const decision = decideProductOverride({
+            incomingType,
+            currentType: beforeDoc.type,
+            podTypeAtChange: override.podTypeAtChange,
+            conflictPodType: override.conflictPodType,
+            printStarted: isPrintStarted(beforeDoc.fulfillmentStages?.print),
+          });
+          const orderIdStr = String(beforeDoc._id);
+          if (decision.kind === 'keep' || decision.kind === 'pod-newer-warn') {
+            stripOverriddenFields(data as Record<string, unknown>, override.baseCostChanged);
+            if (decision.kind === 'pod-newer-warn' && !decision.alreadyWarned) {
+              conflictPodType = incomingType;
+              overrideLogs.push({
+                orderId: orderIdStr,
+                action: 'import',
+                field: 'product',
+                before: { type: beforeDoc.type ?? null },
+                after: {
+                  podType: incomingType,
+                  note: 'Pod đổi sản phẩm SAU lần sửa tay nhưng đơn đã vào In — giữ sản phẩm fac, cần người quyết định',
+                },
+              });
+            }
+          } else {
+            clearOverride = true;
+            if (decision.kind === 'pod-newer-apply') {
+              overrideLogs.push({
+                orderId: orderIdStr,
+                action: 'change_product',
+                field: 'product',
+                before: {
+                  type: beforeDoc.type ?? null,
+                  productConfigId: beforeDoc.productConfigId ?? null,
+                  factoryId: beforeDoc.factoryId ?? null,
+                },
+                after: {
+                  type: data.type ?? null,
+                  productConfigId: data.productConfigId ?? null,
+                  factoryId: data.factoryId ?? null,
+                  reason: 'Pod đổi SKU sau lần sửa tay — theo Pod (đơn chưa vào In)',
+                },
+              });
+            }
+          }
+        }
         // Đơn ĐANG GIỮ (mọi nguồn: nhân viên / đồng bộ OnosPod) → import lại KHÔNG
         // ghi đè `designs`/`designsOriginal`/`designsStatus` và không tạo design
         // job. `designsOriginal` là mốc so sánh của cron lấy ngược design (§9c) —
@@ -8582,7 +8820,11 @@ export class OrderService implements OnModuleInit {
         }
         const upserted = await this.orderModel.findOneAndUpdate(
           { productionId: data.productionId },
-          { $set: data, $setOnInsert: { createdAt: new Date(), ...insertOnly } },
+          {
+            $set: { ...data, ...(conflictPodType ? { 'productOverride.conflictPodType': conflictPodType } : {}) },
+            $setOnInsert: { createdAt: new Date(), ...insertOnly },
+            ...(clearOverride ? { $unset: { productOverride: '' } } : {}),
+          },
           { upsert: true, new: true },
         );
         if (existed) {
@@ -8658,6 +8900,7 @@ export class OrderService implements OnModuleInit {
             },
       ),
     );
+    if (overrideLogs.length > 0) void this.orderLogService.writeMany(overrideLogs.map((r) => ({ ...r, ctx })));
 
     void this.invalidateListCache();
 

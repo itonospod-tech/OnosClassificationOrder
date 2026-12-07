@@ -30,6 +30,12 @@ export const ORDER_LOG_ACTIONS = [
    * `field`=`onospodIssue`, `before`=null, `after`={ issueId, description, fileUrl }.
    */
   'report_issue',
+  /**
+   * Đổi sản phẩm của đơn đã map (Orders.md §28) — tay qua nút "Đổi sản phẩm",
+   * hoặc import khi Pod đổi SKU SAU lần sửa tay. `field`=`product`,
+   * `before`/`after` = snapshot type/productConfigId/factoryId/... + `reason`.
+   */
+  'change_product',
 ] as const;
 export type ProductionOrderLogAction = (typeof ORDER_LOG_ACTIONS)[number];
 export const ProductionOrderLogActionZod = z.enum(ORDER_LOG_ACTIONS);

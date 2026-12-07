@@ -299,6 +299,30 @@
       "sending": "Sending…",
       "submitBtn": "Send issue",
       "success": "Issue sent to the customer"
+    },
+    "changeProduct": {
+      "title": "Change product",
+      "podDiffers": "Pod currently shows \"{{podType}}\" — different from the product stored here. The customer may have just changed the SKU and the import has not pulled it yet; check before changing.",
+      "podLookupFailed": "Could not reach Pod right now — you can still change; the comparison baseline will be the name stored here.",
+      "productLabel": "New product",
+      "searchPlaceholder": "Type a product name (at least 2 characters)…",
+      "searching": "Searching…",
+      "noResult": "No matching product",
+      "current": "current",
+      "rowProduct": "Product",
+      "rowFactory": "Factory",
+      "rowToolCode": "Tool code",
+      "rowBaseCost": "Base cost",
+      "noCost": "no price for this size",
+      "moveFactory": "Also move to the new product's default factory",
+      "updateBaseCost": "Update base cost from the variation price (order's size)",
+      "reasonLabel": "Reason",
+      "reasonPlaceholder": "E.g. customer switched the SKU to the short-sleeve set",
+      "submitBtn": "Change product",
+      "saving": "Saving…",
+      "success": "Product changed",
+      "toolReset": "Tool code changed to {{code}} — order returned to the tool queue for re-check",
+      "toolBlocked": "Tool code changed to {{code}} but the order was already reviewed by hand / assigned to a designer / in a stage — re-check the file for the new code manually"
     }
   },
   "filterBar": {
@@ -580,7 +604,9 @@
     "printShippingLabel": "Print shipping label",
     "shippingLabelNotFound": "Could not load label data for this order (cancelled?).",
     "shippingLabelNoAddress": "Order {{productionId}} has no shipping address — refusing to print a blank label. Try \"Check new design\" or wait for the OnosPod address cron.",
-    "reportIssue": "Report to customer"
+    "reportIssue": "Report to customer",
+    "changeProduct": "Change product",
+    "changeProductCompleted": "Order already finished production — product cannot be changed"
   },
   "orderActions": {
     "alreadyCancelled": "Order already cancelled.",
