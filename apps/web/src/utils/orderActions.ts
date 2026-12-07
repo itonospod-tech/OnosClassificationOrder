@@ -47,6 +47,16 @@ export const canUserHold = (roleName?: string): boolean =>
 export const canForceComplete = (roleName?: string): boolean => roleName === 'SuperAdmin';
 
 /**
+ * "Đổi sản phẩm" (Orders.md §28) — MIRROR `CHANGE_PRODUCT_ROLES` ở
+ * `apps/api/src/modules/order/order.controller.ts` (hẹp hơn ORDER_WRITE_ROLES:
+ * không cho DesignerLeader/Fulfillment vì đổi sản phẩm kéo theo xưởng/máy/mã tool).
+ */
+export const CHANGE_PRODUCT_ROLES = ['SuperAdmin', 'Admin', 'Manager', 'Support'];
+
+export const canChangeProduct = (roleName?: string): boolean =>
+  !!roleName && CHANGE_PRODUCT_ROLES.includes(roleName);
+
+/**
  * "Báo khách" — gửi issue lỗi file sang OnosPod (Orders.md §9f): Admin + designer.
  * MIRROR `REPORT_ISSUE_ROLES` ở `apps/api/src/modules/order/order.controller.ts`.
  */

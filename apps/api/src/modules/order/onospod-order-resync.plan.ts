@@ -11,7 +11,8 @@
  *  1. Chỉ xét item thuộc manufacture trong danh sách (mặc định decor `TN-DECOR`).
  *  2. Đơn hủy / đã xong fulfillment → bỏ qua.
  *  3. Đổi hẳn sản phẩm (`type` khác) → CHỈ BÁO, không ghi (kéo theo xưởng,
- *     cấu hình, designer — xử lý tay như hiện nay).
+ *     cấu hình, designer — xử lý tay như hiện nay). Đơn đã đổi sản phẩm tay
+ *     (§28) mà Pod vẫn giữ tên lúc sửa → KHÔNG tính là đổi (`sameProductForResync`).
  *  4. Design khác: đơn CHƯA vào In và không đang giữ → cập nhật (cùng logic nút
  *     "Kiểm tra design mới": ghi design + xoá kết quả soát tool). Đã vào In /
  *     đang giữ → CHỈ BÁO.
@@ -20,6 +21,8 @@
  *  6. An toàn: số đơn cần ghi vượt trần → bỏ CẢ lượt (không ghi gì).
  */
 import type { DesignFields } from 'shared';
+
+import { sameProductForResync } from './order-product-override.plan';
 
 /** Mặc định chỉ chạy cho xưởng decor (mã manufacture bên app). */
 export const DEFAULT_ONOSPOD_ORDER_RESYNC_MANUFACTURES = ['TN-DECOR'];
@@ -53,6 +56,8 @@ export type ResyncOrderState = {
   heldAt?: Date | null;
   cancelledAt?: Date | null;
   fulfillmentCompletedAt?: Date | null;
+  /** Đơn đổi sản phẩm tay (§28): tên Pod lúc sửa — Pod giữ đúng tên này thì không coi là lệch sản phẩm. */
+  podTypeAtChange?: string | null;
   /** Công đoạn In đã bắt đầu / xong (`fulfillmentStages.print.{firstStartedAt,startedAt,completedAt}`). */
   printStarted: boolean;
 };
@@ -154,7 +159,7 @@ export function planOnospodOrderResync(input: ResyncPlanInput): ResyncPlan {
     if (o.cancelledAt || o.fulfillmentCompletedAt) continue;
     const ref: ResyncRef = { orderId: o.orderId, productionId: pid };
 
-    if (norm(it.type) && !sameText(it.type, o.type)) {
+    if (norm(it.type) && !sameProductForResync(it.type, o.type, o.podTypeAtChange)) {
       plan.notices.push({ ...ref, reason: 'product-changed', detail: `${norm(o.type) || '—'} → ${norm(it.type)}` });
       continue;
     }

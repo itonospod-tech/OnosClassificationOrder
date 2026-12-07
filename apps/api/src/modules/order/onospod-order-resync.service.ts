@@ -54,6 +54,7 @@ type OrderLean = {
   cancelledAt?: Date | null;
   fulfillmentCompletedAt?: Date | null;
   fulfillmentStages?: { print?: { firstStartedAt?: Date; startedAt?: Date; completedAt?: Date } | null } | null;
+  productOverride?: { podTypeAtChange?: string | null } | null;
 };
 
 /**
@@ -154,7 +155,7 @@ export class OnospodOrderResyncService {
       ? ((await this.orderModel
           .find({ productionId: { $in: productionIds }, deletedAt: { $exists: false } })
           .select(
-            'productionId type size baseCost designs designsOriginal heldAt cancelledAt fulfillmentCompletedAt fulfillmentStages.print',
+            'productionId type size baseCost designs designsOriginal heldAt cancelledAt fulfillmentCompletedAt fulfillmentStages.print productOverride',
           )
           .lean()) as unknown as OrderLean[])
       : [];
@@ -172,6 +173,7 @@ export class OnospodOrderResyncService {
         heldAt: d.heldAt,
         cancelledAt: d.cancelledAt,
         fulfillmentCompletedAt: d.fulfillmentCompletedAt,
+        podTypeAtChange: d.productOverride?.podTypeAtChange ?? null,
         printStarted: !!(p?.firstStartedAt || p?.startedAt || p?.completedAt),
       };
     });

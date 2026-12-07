@@ -67,3 +67,40 @@ export async function fetchMrpProductPage<T>(
 
   return { items: (result.items || []) as T[], paginate: result.paginate || {} };
 }
+
+const POD_PRODUCT_TYPE_QUERY = `query PodProductType($increment_id: String, $page_size: Int, $page: Int) {
+  paginateMrpProduct(increment_id: $increment_id, page: $page, perpage: $page_size) {
+    items {
+      increment_id
+      product_type {
+        name
+      }
+    }
+    paginate {
+      total_items
+      current_page
+      total_pages
+    }
+  }
+}`;
+
+/**
+ * Tên sản phẩm (`product_type.name` — đúng trường import ghi vào `order.type`)
+ * của 1 item MRP bên Pod, tra trực tiếp theo `increment_id` = `productionId`.
+ * Dùng làm mốc `podTypeAtChange` khi đổi sản phẩm tay (Orders.md §28).
+ * Không có item khớp đúng mã → `null`. Lỗi mạng/token → ném (người gọi tự nuốt).
+ */
+export async function fetchPodProductType(config: OnospodQcConfig, productionId: string): Promise<string | null> {
+  const { items } = await fetchMrpProductPage<{ increment_id?: string | null; product_type?: { name?: string | null } | null }>(
+    config,
+    {
+      operationName: 'PodProductType',
+      query: POD_PRODUCT_TYPE_QUERY,
+      variables: { increment_id: productionId, page_size: 5, page: 1 },
+    },
+    1,
+  );
+  const hit = items.find((i) => (i.increment_id || '').trim() === productionId.trim());
+
+  return hit?.product_type?.name?.trim() || null;
+}

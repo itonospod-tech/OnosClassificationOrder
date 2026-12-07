@@ -229,6 +229,24 @@ export const ProductionOrderZod = BaseEntityZod.extend({
    */
   onospodHoldDismissedAt: z.date().optional(),
   /**
+   * Sản phẩm đã được ĐỔI TAY trên fac (nút "Đổi sản phẩm" — Orders.md §28).
+   * Có cờ này thì import OnosPod KHÔNG ghi đè nhóm trường sản phẩm (type,
+   * productConfigId, factoryId, machineTypeId, productLine, isMapped) trừ khi
+   * phát hiện Pod đổi SKU SAU lần sửa tay: `podTypeAtChange` = tên sản phẩm bên
+   * Pod lúc sửa, mốc so 3 chiều ở `order-product-override.plan.ts`.
+   */
+  productOverride: z
+    .object({
+      changedAt: z.date(),
+      podTypeAtChange: z.string().nullable().optional(),
+      /** Giá vốn cũng đổi tay → import không đè `baseCost` bằng giá Pod. */
+      baseCostChanged: z.boolean().optional(),
+      /** Tên Pod đã cảnh báo lệch (đơn đã vào In) — chỉ log 1 lần mỗi tên. */
+      conflictPodType: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  /**
    * Snapshot địa chỉ ship lấy từ OnosPod — chỉ dùng cho cron "lấy ngược địa
    * chỉ" (đơn giữ lý do `HOLD_REASON_WAITING_ADDRESS`). Lần đầu = snapshot mốc
    * so sánh (KHÔNG tự mở giữ), lần sau khác snapshot → mở giữ + cập nhật.
@@ -1485,6 +1503,42 @@ export const BulkTransferOrderZod = z.object({
   reason: z.string().max(200).optional(),
 });
 export class BulkTransferOrderDto extends createZodDto(extendApi(BulkTransferOrderZod)) {}
+
+// ─── Đổi sản phẩm của 1 đơn đã map (Orders.md §28) ──────────────────────────
+export const ChangeOrderProductZod = z.object({
+  productConfigId: IDZod,
+  reason: z.string().trim().min(1).max(200),
+  /** true = chuyển luôn `factoryId` sang xưởng mặc định của sản phẩm mới. */
+  moveFactory: z.boolean().default(true),
+  /** true = lấy `baseCost` theo giá biến thể khớp size trong sản phẩm mới. */
+  updateBaseCost: z.boolean().default(false),
+});
+export class ChangeOrderProductDto extends createZodDto(extendApi(ChangeOrderProductZod)) {}
+
+export const ChangeOrderProductResultZod = z.object({
+  order: ProductionOrderZod,
+  toolCodeBefore: z.string().nullable(),
+  toolCodeAfter: z.string().nullable(),
+  /** true = đã xoá `toolResult` để tool soát lại theo mã mới. */
+  toolReset: z.boolean(),
+  /** Mã đổi mà không trả được về hàng đợi tool → key `ToolQueueBlockKey`, FE nhắc soát tay. */
+  toolBlock: z.string().nullable(),
+  /** Tên sản phẩm bên Pod lúc đổi (null = không tra được Pod). */
+  podType: z.string().nullable(),
+});
+export type ChangeOrderProductResult = z.infer<typeof ChangeOrderProductResultZod>;
+export const ChangeOrderProductResZod = ResZod.extend({ data: ChangeOrderProductResultZod });
+export class ChangeOrderProductResDto extends createZodDto(extendApi(ChangeOrderProductResZod)) {}
+
+/** Mở hộp thoại: tên sản phẩm bên Pod hiện tại — khác tên trên fac thì cảnh báo Pod vừa đổi. */
+export const ChangeOrderProductPreviewZod = z.object({
+  podType: z.string().nullable(),
+  /** true = đơn từ Pod nhưng tra Pod lỗi (mạng/token) — không kết luận được. */
+  podLookupFailed: z.boolean(),
+});
+export type ChangeOrderProductPreview = z.infer<typeof ChangeOrderProductPreviewZod>;
+export const ChangeOrderProductPreviewResZod = ResZod.extend({ data: ChangeOrderProductPreviewZod });
+export class ChangeOrderProductPreviewResDto extends createZodDto(extendApi(ChangeOrderProductPreviewResZod)) {}
 
 // ─── Cancel + Đổi design (Admin) ────────────────────────────────────
 // Hủy đơn: soft cancel (set cancelledAt), CHỈ khi chưa bắt đầu in — xem

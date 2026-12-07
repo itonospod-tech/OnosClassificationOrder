@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowLeftRight,
   Ban,
   CheckCircle2,
   MessageSquareWarning,
@@ -30,6 +31,7 @@ import {
 import { handleAxiosError } from '@/utils';
 import {
   canCancelOrder,
+  canChangeProduct,
   canForceComplete,
   canForceCompleteOrder,
   canReportIssue,
@@ -42,6 +44,7 @@ import { usePermission } from '@/hooks/usePermission';
 
 import { BarcodeLabelPrint } from './BarcodeLabelPrint';
 import { CancelOrderDialog } from './CancelOrderDialog';
+import { ChangeProductDialog } from './ChangeProductDialog';
 import { EditOrderDesignDialog } from './EditOrderDesignDialog';
 import { ForceCompleteDialog } from './ForceCompleteDialog';
 import { HoldOrderDialog } from './HoldOrderDialog';
@@ -63,6 +66,8 @@ interface Props {
  * kiểm tra design. Đơn đang giữ → chỉ còn "Mở giữ" (mọi action khác khóa, TRỪ
  * "Kiểm tra design mới" — vẫn bấm được để tự mở giữ nếu design đã cập nhật).
  * Admin có "Báo khách" (gửi issue lỗi file sang OnosPod — Orders.md §9f).
+ * SuperAdmin/Admin/Manager/Support có "Đổi sản phẩm" (map lại đơn đã map sang
+ * sản phẩm khác — Orders.md §28).
  * SuperAdmin có thêm "Chuyển hoàn thành" (ép đơn về đã hoàn thành sản xuất —
  * `Orders.md §23`), hẹp hơn cả Admin vì đó là cửa sửa dữ liệu.
  */
@@ -77,6 +82,7 @@ export function OrderRowActionsMenu({ order, onChanged }: Props) {
   const [unholding, setUnholding] = useState(false);
   const [checkingDesign, setCheckingDesign] = useState(false);
   const [forceCompleteOpen, setForceCompleteOpen] = useState(false);
+  const [changeProductOpen, setChangeProductOpen] = useState(false);
   // Label giao hàng 4×6 INCH (Orders.md §16.8) — vòng đời mount-in-gỡ.
   const [shippingLabels, setShippingLabels] = useState<ShippingLabel[] | null>(null);
   const [loadingShipLabel, setLoadingShipLabel] = useState(false);
@@ -103,6 +109,8 @@ export function OrderRowActionsMenu({ order, onChanged }: Props) {
   const canHold = canUserHold(roleName);
   const canComplete = canForceComplete(roleName);
   const canReport = canReportIssue(roleName);
+  const canChange = canChangeProduct(roleName);
+  const completed = !!order.fulfillmentCompletedAt;
   // KHÔNG return null cho role thường nữa (từng chỉ hiện cho Admin/hold/
   // force-complete): 2 mục in nhãn theo chốt nghiệp vụ là của MỌI role —
   // role thường thấy menu chỉ gồm 2 mục in, các mục còn lại vẫn gate như cũ.
@@ -214,6 +222,22 @@ export function OrderRowActionsMenu({ order, onChanged }: Props) {
               <Pencil size={14} className="mr-2" /> {t('rowActionsMenu.changeDesign')}
             </DropdownMenuItem>
           )}
+          {/* Đổi sản phẩm (Orders.md §28) — đơn hủy / đã hoàn thành sản xuất bị BE chặn, khóa luôn ở đây. */}
+          {canChange && (
+            <DropdownMenuItem
+              disabled={cancelled || completed}
+              title={
+                cancelled
+                  ? t('rowActionsMenu.alreadyCancelled')
+                  : completed
+                    ? t('rowActionsMenu.changeProductCompleted')
+                    : undefined
+              }
+              onSelect={() => setChangeProductOpen(true)}
+            >
+              <ArrowLeftRight size={14} className="mr-2" /> {t('rowActionsMenu.changeProduct')}
+            </DropdownMenuItem>
+          )}
           {canHold && (
             <DropdownMenuItem
               disabled={cancelled || checkingDesign}
@@ -289,6 +313,12 @@ export function OrderRowActionsMenu({ order, onChanged }: Props) {
       {shippingLabels && <ShippingLabelPrint labels={shippingLabels} onDone={() => setShippingLabels(null)} />}
       {smallLabels && <BarcodeLabelPrint labels={smallLabels} size="60x40" onDone={() => setSmallLabels(null)} />}
       <CancelOrderDialog order={order} open={cancelOpen} onOpenChange={setCancelOpen} onDone={onChanged} />
+      <ChangeProductDialog
+        order={order}
+        open={changeProductOpen}
+        onOpenChange={setChangeProductOpen}
+        onDone={onChanged}
+      />
       <HoldOrderDialog order={order} open={holdOpen} onOpenChange={setHoldOpen} onDone={onChanged} />
       <EditOrderDesignDialog order={order} open={designOpen} onOpenChange={setDesignOpen} onDone={onChanged} />
       <VnpShipmentDialog order={order} open={vnpOpen} onOpenChange={setVnpOpen} onDone={onChanged} />

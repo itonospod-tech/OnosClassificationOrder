@@ -54,6 +54,10 @@ export const ordersRegistry: AgentTableSpec = {
       'date',
       'Mốc đợt giữ OnosPod mà nhân viên đã mở giữ — hệ thống không tự giữ lại đợt đó',
     ),
+    productOverride: plain(
+      'object',
+      'Sản phẩm đã đổi tay trên fac (Orders.md §28) {changedAt, podTypeAtChange, baseCostChanged, conflictPodType} — import OnosPod không ghi đè sản phẩm/xưởng trừ khi Pod đổi SKU sau lần sửa tay',
+    ),
 
     orderAt: plain('date'),
     inProductionAt: plain('date', 'Ngày đơn vào sản xuất — trục thời gian của hầu hết thống kê'),

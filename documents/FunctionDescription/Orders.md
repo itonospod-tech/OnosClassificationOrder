@@ -19,6 +19,7 @@
 >  - `POST /v1/orders/bulk-assign-designer-preview` + `POST /v1/orders/bulk-assign-designer`
 >  - `POST /v1/orders/:id/designer-transition` · `POST /v1/designer/bulk-transition` (xem `DesignerTaskWorkflow.md`)
 >  - `PATCH /v1/orders/:id/transfer` · `PATCH /v1/orders/bulk-transfer`
+>  - `PATCH /v1/orders/:id/product` · `GET /v1/orders/:id/change-product/preview` (Đổi sản phẩm — §28)
 >  - `GET /v1/orders/:id/logs` · `DELETE /v1/orders/:id`
 
 ---
@@ -2623,3 +2624,32 @@ Thêm: bulk ghi log cho MỌI id gửi lên kể cả đơn không đổi / đan
 **Kiểm chứng:** spec `bulk-undo.logic.spec.ts` (15 ca) + `bulk-undo.regression.spec.ts` (50 ca — rework-back, chéo nhóm, tiến độ sản xuất theo mẫu, dòng trong khung trước dòng sự cố, điều kiện ghi `''`, sự cố gộp theo cả hai thứ tự, và khối "production movement blocks the designer undo only when the restored designer state is active": `done` + In/Ép sau khung → khôi phục; `in-progress`/`assigned`/`rejected`/`rework` + dòng sản xuất sau khung → bỏ qua `edited-after`). Mô phỏng trên DB scratch: 6 đơn thật chép từ dev, tái hiện sự cố bằng CHÍNH `bulkUpdateField` thật, rồi hoàn tác — 3/3 đơn designer + 2/2 đơn 'ok' khớp trạng thái trước sự cố (chỉ lệch mili-giây do log ghi sau trường; `designerReworkAt` lệch 2 s ở 1 đơn), đơn bị sửa tay sau sự cố bị bỏ qua đúng.
 
 **Bịt nguồn (cùng ngày):** `updateField` ghi thêm log cho trường phụ bị đổi theo (`designerStatus`, `currentFulfillmentStage`, `readyForFulfill` — `CASCADE_LOGGED_FIELDS`); `bulkUpdateField` chụp `before` bằng CHÍNH filter của lệnh update → chỉ đơn thật sự bị ghi mới có log, bỏ dòng không đổi, và ghi cả cascade (spec `cascade-log.spec.ts`). **Bản chụp công đoạn (11/2026):** đổi Note kq Tool khỏi 'ok' / xoá ghi chú trên đơn chưa ai bắt đầu khâu nào thì `updateField` xoá `currentFulfillmentStage` + `fulfillmentStages` (luật `planStageWipe`, `stage-wipe.logic.ts`) và ghi thêm dòng log `field: 'fulfillmentStages'`, `before` = TOÀN BỘ trạng thái công đoạn bị xoá, `after` = `{}` — trước đó `fulfillmentStages` không có log nên `waitingAt`/`reworkAt`/trạng thái mất hẳn. Lịch sử đơn và trang Hoàn tác hiện bản chụp gọn ("In: Chờ làm (10/11 19:53)", `utils/fulfillmentStagesSummary.ts`), không đổ JSON.
+
+## 28. Đổi sản phẩm của đơn đã map (02/12/2026)
+
+**Vì sao:** đơn đã map xưởng mà cần đổi sang sản phẩm khác (khách đổi SKU, Pod gửi nhầm loại) trước đây không có đường nào trên web — `transfer` chỉ đổi `factoryId`, `remap-unmapped`/`bulk-assign` chỉ cho đơn CHƯA có xưởng — nên phải sửa tay trong DB (13/10, 15/10, 29/10, 02/12/2026). Ca gốc: MT-63743-24537 Satin Long-Sleeve Pajama Set (LPJM, ML) → Satin Short-Sleeve Pajama Set (SPJM, TN).
+
+**Ai:** SuperAdmin / Admin / Manager / Support (`CHANGE_PRODUCT_ROLES` ở `order.controller.ts`, mirror `canChangeProduct` ở `apps/web/src/utils/orderActions.ts`). Hẹp hơn `ORDER_WRITE_ROLES` — không cho DesignerLeader/Fulfillment vì đổi sản phẩm kéo theo xưởng, máy, mã tool.
+
+**UI:** menu "..." từng dòng → **Đổi sản phẩm** (`OrderRowActionsMenu.tsx`) → `ChangeProductDialog.tsx`: ô tìm sản phẩm theo tên (`GET /product-configs?fullName=`), bảng so sánh cũ → mới (sản phẩm · xưởng · mã tool · giá vốn), 2 công tắc **Chuyển luôn sang xưởng mặc định** (mặc định BẬT) và **Cập nhật giá vốn theo giá biến thể** (mặc định TẮT), ô lý do bắt buộc. Mở hộp thoại gọi `GET /orders/:id/change-product/preview` tra tên sản phẩm bên Pod LÚC ĐÓ — khác tên trên fac thì hiện cảnh báo vàng "Pod hiện là X" (khách có thể vừa đổi mà cron chưa kéo về). Khóa khi đơn đã hủy / đã hoàn thành sản xuất (BE chặn cùng luật).
+
+**API:** `PATCH /v1/orders/:id/product` body `ChangeOrderProductDto { productConfigId, reason, moveFactory = true, updateBaseCost = false }` → `ChangeOrderProductResult { order, toolCodeBefore, toolCodeAfter, toolReset, toolBlock, podType }`. Service `OrderService.changeOrderProduct()`:
+- Ghi 1 lần (có điều kiện `type` lúc đọc — đơn bị đổi giữa chừng → 409): `type = fullName`, `productConfigId`, `isMapped = true`, `originalFactoryId` = xưởng sản phẩm mới, `machineTypeId`/`fabricType`/`machineNumber`/`productLine` theo sản phẩm mới (trường config trống thì giữ của đơn), `factoryId` khi `moveFactory`, `baseCost` = `cost` của biến thể khớp size (`matchVariationBySize`) khi `updateBaseCost` (không có biến thể size đó → 400).
+- Cờ `productOverride = { changedAt, podTypeAtChange, baseCostChanged, conflictPodType: null }` (xem dưới).
+- Log `action: 'change_product'`, `field: 'product'`, `before`/`after` = các trường thật sự đổi + `reason` + `podTypeAtChange`.
+- **Mã tool:** tool tra mã qua tên sản phẩm (`resolveDesignReviewProduct`) nên đổi `type` là mã đổi theo. Mã cũ ≠ mã mới mà đơn đã có `toolResult` → trả về hàng đợi tool (xoá `toolResult`, có log) CHỈ khi đúng luật "Trả đơn về tool" (`toolQueueReturnEligibility` với `includeAwaitingReview`: chưa ai soát tay, designer `unassigned`, chưa vào công đoạn, không giữ). Không đủ điều kiện → KHÔNG đụng tool, trả `toolBlock` = lý do để FE nhắc soát tay theo mã mới. `toolResult` trống (tool chưa soát) → không làm gì, lần soát tới tự dùng mã mới.
+
+**Import OnosPod gặp đơn đã đổi tay — luật 3 chiều** (`order-product-override.plan.ts`, hàm thuần + spec). Pod KHÔNG cho biết sản phẩm đổi lúc nào (`mrp_updated_at` đổi theo mọi cập nhật, `mrp_log` chỉ ghi trạng thái) nên không so giờ. Thay vào đó lúc sửa tay chụp `podTypeAtChange` = tên sản phẩm bên Pod ngay lúc đó, tra TRỰC TIẾP (`OnospodOrderLookupService.lookupPodProductType` → `fetchPodProductType` ở `onospod-qc.client.ts`, `paginateMrpProduct(increment_id)`), không lấy từ lượt import cũ (Pod có thể vừa đổi trong 15 phút cron chưa chạy). Tra lỗi → mốc = mốc lần sửa trước → tên đang lưu. Mỗi lượt import (`importOrders`) so tên Pod mới với mốc và với sản phẩm fac:
+
+| Pod mới | Kết luận | Xử lý |
+|---|---|---|
+| trống / = mốc | Pod chưa đổi | Giữ: bỏ `type`/`isMapped`/`productConfigId`/`factoryId`/`machineTypeId`/`productLine` (+ `baseCost` nếu `baseCostChanged`) khỏi `$set`, không log |
+| = sản phẩm fac | Pod đã sửa giống fac | `$unset productOverride`, đồng bộ như thường |
+| ≠ mốc, ≠ fac, In chưa bắt đầu | Pod đổi SAU lần sửa tay → mới hơn | Theo Pod (import ghi như thường), `$unset productOverride`, log `change_product` lý do "Pod đổi SKU sau lần sửa tay" |
+| ≠ mốc, ≠ fac, In đã bắt đầu | như trên nhưng đơn đang chạy | Giữ fac, set `productOverride.conflictPodType` + log `import` `field: 'product'` cảnh báo — chỉ 1 lần mỗi tên Pod |
+
+Nhánh "theo Pod" giữ đúng hành vi import hiện nay khi Pod đổi `type`: `fabricType`/`machineNumber`/`originalFactoryId` vốn insert-only nên không đổi, kết quả tool không bị xoá. Giới hạn: Pod đổi A→B rồi B→A giữa 2 lượt cron → fac không thấy, kết quả cuối vẫn đúng.
+
+**Đồng bộ đơn theo app (§9e):** đơn đổi tay mà Pod vẫn giữ tên = mốc KHÔNG bị coi là `product-changed` (`sameProductForResync`) — design/size vẫn đồng bộ như đơn thường.
+
+**Kiểm chứng:** `order-product-override.plan.spec.ts` (luật 3 chiều, strip, `sameProductForResync`) + `order-change-product.spec.ts` (đổi đủ trường + log + mốc Pod; trả tool / `toolBlock`; không chuyển xưởng + giá vốn size L không nhầm XL; tra Pod lỗi; chặn hủy/xong/trùng; import: giữ, hội tụ, Pod mới hơn chưa In / đã In cảnh báo 1 lần, đơn thường không đổi).
