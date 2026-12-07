@@ -81,6 +81,22 @@ function vnTodayStart(): Date {
  * scope). Object spread sẽ ghi đè $or → mất scope factory. Gom cả 2 $or qua
  * $and để Mongo eval (factory $or) AND (tab $or). Các field khác giữ nguyên.
  */
+/**
+ * Nới scope xưởng của base My Tasks thành "đang ở xưởng X HOẶC gốc ở xưởng X" —
+ * CHỈ cho tab lịch sử (`done`/`fixed`): việc xưởng đã làm xong trước khi đơn bị
+ * chuyển đi vẫn hiện trong lịch sử của xưởng đó. Tab việc cần làm giữ equality
+ * `factoryId` (xem `buildMyTaskBase`). Base không khóa 1 xưởng cụ thể (override
+ * role xem toàn bộ — `factoryId` là clause object) thì trả nguyên.
+ */
+function widenToOriginalFactory<T>(base: FilterQuery<T>): FilterQuery<T> {
+  const factoryId = (base as { factoryId?: unknown }).factoryId;
+  if (typeof factoryId !== 'string') return base;
+  const widened: FilterQuery<T> = { ...base };
+  delete (widened as { factoryId?: unknown }).factoryId;
+  widened.$or = [{ factoryId }, { originalFactoryId: factoryId }] as FilterQuery<T>['$or'];
+  return widened;
+}
+
 function mergeWithFactoryOr<T>(base: FilterQuery<T>, tabFilter: FilterQuery<T>): FilterQuery<T> {
   const baseOr = base.$or;
   const tabOr = tabFilter.$or;
@@ -831,11 +847,13 @@ export class FulfillmentTaskService {
   }
 
   /**
-   * Base filter cho My Tasks — MATCH SCOPE với `OrderFactoryTab` (factory tab
-   * trên dashboard) để 2 page trả cùng tập đơn:
-   *   - Factory scope: `factoryId == mine` HOẶC `originalFactoryId == mine`
-   *     (gồm cả đơn đã transfer đi từ xưởng tôi). Override role không có
-   *     factoryId → bỏ qua factory filter.
+   * Base filter cho My Tasks:
+   *   - Factory scope: CHỈ đơn ĐANG ở xưởng (`factoryId == mine`). Đơn đã chuyển
+   *     sang xưởng khác thì hàng nằm ở xưởng kia — trước đây gồm cả
+   *     `originalFactoryId` làm công nhân 2 xưởng thấy lẫn hàng (07/12/2026).
+   *     Riêng tab lịch sử `done`/`fixed` nới lại gồm đơn gốc xưởng mình
+   *     (`widenToOriginalFactory`). Override role không có factoryId → bỏ qua
+   *     factory filter.
    *   - Date range: default 7 ngày gần nhất trên `inProductionAt` (giống
    *     `order.service.ts:buildVisibilityFilter` cho role Fulfillment). User
    *     truyền `createdFrom`/`createdTo` rỗng = explicit clear → all-time.
@@ -853,7 +871,7 @@ export class FulfillmentTaskService {
     void stage;
     const f: FilterQuery<OrderEntity> = { cancelledAt: null };
     if (factoryId) {
-      f.$or = [{ factoryId }, { originalFactoryId: factoryId }];
+      f.factoryId = factoryId;
     } else {
       // Override role (admin/manager) xem không khoá xưởng — vẫn loại đơn
       // chưa map xưởng + đơn xưởng US (ngoài luồng sản xuất).
@@ -944,9 +962,9 @@ export class FulfillmentTaskService {
         // KHÔNG dính lỗi (reworkCount 0/thiếu), VÀ đơn đang ở phía SAU mình
         // (downstream) — tức KHÔNG upstream & không đang ở stage này. Đơn bị đẩy
         // lùi phía trên (upstream) chuyển sang tab "Đang chờ quay lại".
-        // Merge $or qua $and vì base có $or factory scope (factoryId OR
-        // originalFactoryId) — spread sẽ overwrite mất, dẫn đến lộ data xưởng khác.
-        return mergeWithFactoryOr(base, {
+        // Tab lịch sử → nới scope gồm đơn gốc xưởng mình đã chuyển đi. Merge $or
+        // qua $and vì base nới có $or factory scope — spread sẽ overwrite mất.
+        return mergeWithFactoryOr(widenToOriginalFactory(base), {
           readyForFulfill: true,
           [`fulfillmentStages.${stage}.completedAt`]: { $exists: true, $ne: null },
           [`fulfillmentStages.${stage}.reworkCount`]: { $in: [0, null] },
@@ -955,7 +973,8 @@ export class FulfillmentTaskService {
       case 'fixed':
         // "Đã sửa" = hoàn thành stage này SAU KHI từng bị đẩy về (reworkCount>0),
         // đơn đang ở phía sau (downstream). Cùng điều kiện 'done' nhưng reworkCount>0.
-        return mergeWithFactoryOr(base, {
+        // Tab lịch sử → cùng scope nới như 'done'.
+        return mergeWithFactoryOr(widenToOriginalFactory(base), {
           readyForFulfill: true,
           [`fulfillmentStages.${stage}.completedAt`]: { $exists: true, $ne: null },
           [`fulfillmentStages.${stage}.reworkCount`]: { $gt: 0 },

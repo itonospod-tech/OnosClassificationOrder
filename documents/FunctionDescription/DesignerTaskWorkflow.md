@@ -441,7 +441,7 @@ Picker designer/factory cho `order.productionErrorSource`. User override đượ
 ### 5.5 Visibility filter
 `OrderService.buildVisibilityFilter(roleName, dto, assigneeUserId, fulfillmentFactoryId)`:
 - `Designer` (sub) → `filter.assignee = user._id` (no date window)
-- `Fulfillment` → `filter.readyForFulfill=true` + `$or: [{factoryId: uid}, {originalFactoryId: uid}]` (cả 2 xưởng thấy đơn transfer)
+- `Fulfillment` → `filter.readyForFulfill=true` + `factoryId = uid` (chỉ đơn đang ở xưởng — 07/12/2026 bỏ `originalFactoryId`, xem Orders.md §7)
 - Khác → no extra constraint (optional date range)
 
 ### 5.6 Bulk transition logic

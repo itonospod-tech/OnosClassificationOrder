@@ -496,6 +496,8 @@ Cùng pattern designer: `findOneAndUpdate` với filter chứa `expected status`
 
 Common: `cancelledAt: null` + scope theo `user.factoryId`.
 
+> **Scope xưởng = đơn ĐANG ở xưởng (07/12/2026).** `buildMyTaskBase` khoá `factoryId = user.factoryId` (equality) — KHÔNG còn `$or` với `originalFactoryId`. Đơn đã chuyển sang xưởng khác thì hàng nằm ở xưởng kia; trước đây đơn hiện ở CẢ hai xưởng (gốc + đang làm) làm công nhân TN/ML thấy lẫn hàng của nhau (198 đơn chuyển đang mở lúc sửa), và từ khi tắt `autoCompletePack` ở TN/ML thì cột Đóng hàng của xưởng gốc cũng sẽ liệt kê hàng không nằm ở đó. Ngoại lệ: tab lịch sử **`done`/`fixed`** nới lại gồm đơn gốc xưởng mình (`widenToOriginalFactory`) để việc đã làm trước khi chuyển vẫn còn trong lịch sử. Override role không khoá xưởng (`factoryId` là clause object) → không nới. Thao tác (`transition`) vốn đã yêu cầu `order.factoryId === user.factoryId`, nên đây chỉ là sửa phần HIỂN THỊ. Bảng "Tổng quan theo ngày" (§5.1b) và Dashboard GIỮ scope gốc để xưởng theo dõi đơn đã chuyển đi. Test: `fulfillment-my-tasks-factory-scope.spec.ts`.
+
 ### 5.4 Hook entry → fulfillment
 
 Có 2 entry point gọi vào cùng patch shape — code tham chiếu cùng helper `buildFulfillmentEntrySet()` ở `order.service.ts:155`:
