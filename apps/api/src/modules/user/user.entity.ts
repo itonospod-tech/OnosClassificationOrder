@@ -188,8 +188,9 @@ export class UserEntity extends DatabaseEntityAbstract {
   hireDate?: Date;
 
   /**
-   * Required khi role=Fulfillment — scope user chỉ thấy đơn ở factory này
-   * (filter `factoryId == X || originalFactoryId == X`). User role khác có
+   * Required khi role=Fulfillment — scope user chỉ thấy đơn ĐANG ở factory này
+   * (`factoryId == X`) ở danh sách đơn / My Tasks / quét mã; Dashboard + Tổng quan
+   * theo ngày vẫn gồm đơn gốc `originalFactoryId == X`. User role khác có
    * thể không có. Validate ở UserService.create/update.
    */
   @Prop({ ref: 'FactoryEntity', index: true })

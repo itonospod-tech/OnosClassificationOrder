@@ -102,7 +102,7 @@ Có nút "Xoá" clear toàn bộ. Counter mini: Thành công / Không tìm thấ
 
 | Method | Path | Mô tả |
 |---|---|---|
-| `GET` | `/v1/orders/by-production-id/:code` | Exact match case-insensitive theo `productionId`. Populate `factory`/`machineType`/`productConfig`. Áp visibility filter theo role: Designer chỉ thấy đơn `assignee=user._id`, Fulfillment chỉ thấy `factoryId=user.factoryId` hoặc `originalFactoryId=user.factoryId`. 404 nếu không tìm thấy / không thuộc scope. |
+| `GET` | `/v1/orders/by-production-id/:code` | Exact match case-insensitive theo `productionId`. Populate `factory`/`machineType`/`productConfig`. Áp visibility filter theo role: Designer chỉ thấy đơn `assignee=user._id`, Fulfillment chỉ thấy đơn ĐANG ở xưởng mình `factoryId=user.factoryId` (07/12/2026 bỏ nhánh `originalFactoryId` — đơn đã chuyển sang xưởng khác thì hàng không ở đây). 404 nếu không tìm thấy / không thuộc scope. |
 
 **Lý do KHÔNG dùng `GET /v1/orders?search=X`:** search endpoint dùng `$regex` không anchor → match partial nhiều đơn; không trả populate đầy đủ; permission/cache shape khác. Endpoint riêng cho rõ ràng + dễ tối ưu.
 
@@ -198,7 +198,7 @@ Group "Workspace" → con của "Orders":
 3. findOne + populate factory/machineType/productConfig.
 4. Visibility check:
    - Designer (sub): assignee === userId → else 404 "Đơn không thuộc phạm vi của bạn."
-   - Fulfillment: factoryId === fulfillmentFactoryId HOẶC originalFactoryId === fulfillmentFactoryId → else 404 "Đơn không thuộc xưởng của bạn."
+   - Fulfillment: factoryId === fulfillmentFactoryId → else 404 "Đơn không thuộc xưởng của bạn." (đơn đã chuyển đi cũng 404 — test `order-by-production-id-scope.spec.ts`)
    - Roles khác: không kiểm tra (full scope).
 5. Return { success: true, data: doc }.
 ```

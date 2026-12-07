@@ -68,7 +68,7 @@ export const UserZod = BaseEntityZod.extend({
   hireDate: z.date().optional(),
   /**
    * Required khi role=Fulfillment (BE enforce). User Fulfillment scope chỉ
-   * thấy đơn ở factory này (current factoryId hoặc originalFactoryId).
+   * thấy đơn ĐANG ở factory này (`factoryId`); Dashboard vẫn gồm đơn gốc xưởng này.
    */
   factoryId: IDZod.optional(),
   /**

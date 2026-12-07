@@ -5,11 +5,15 @@ import { OrderService } from './order.service';
 
 /**
  * Shared order-filter builders used to assign `filter.$or` directly. The Fulfillment
- * factory scope also lives in `filter.$or` (`buildVisibilityFilter`), so:
+ * factory scope used to live in `filter.$or` (`buildVisibilityFilter`), so:
  *   - search / printStage=not-printed OVERWROTE it → a worker typing anything in the
  *     search box saw every factory's orders;
  *   - the five `__none__` + real-value facets APPENDED to it → scope OR facet.
  * These tests lock the fix: every extra condition goes through `$and`.
+ *
+ * Since 07/12/2026 the Fulfillment scope is `factoryId` equality on EVERY stage (only
+ * orders currently at the worker's factory — a transferred-away order's goods are at the
+ * other factory). The tests check the lock survives every extra condition.
  */
 const svc = Object.create(OrderService.prototype) as {
   orderModel: unknown;
@@ -28,6 +32,7 @@ const asAdmin = (q: Record<string, unknown>) => svc.buildOrderListFilter(dto(q),
 const asWorker = (q: Record<string, unknown>) =>
   svc.buildOrderListFilter(dto(q), RoleType.Fulfillment, undefined, 'FACTORY_X', FulfillmentStage.Press);
 
+const OWN_LOCK = 'FACTORY_X';
 const SCOPE = [{ factoryId: 'FACTORY_X' }, { originalFactoryId: 'FACTORY_X' }];
 
 /** `__none__` + a real value for each facet that used to append to `$or`. */
@@ -67,27 +72,39 @@ describe('2. two __none__ facets at once → AND of two ORs', () => {
 });
 
 describe('3. Fulfillment factory scope is never dropped or widened', () => {
-  it('baseline: scope is the top-level $or', () => {
-    expect(asWorker({}).$or).toEqual(SCOPE);
+  it('baseline: scope is factoryId equality — transferred-away orders are NOT included', () => {
+    const f = asWorker({});
+    expect(f.factoryId).toBe(OWN_LOCK);
+    expect(JSON.stringify(f)).not.toContain('originalFactoryId');
   });
 
   it('search keeps the scope (this was the live leak)', () => {
     const f = asWorker({ search: 'ABC-123' });
-    expect(f.$or).toEqual(SCOPE);
+    expect(f.factoryId).toBe(OWN_LOCK);
     expect(JSON.stringify(f.$and)).toContain('ABC-123');
   });
 
   it('printStage=not-printed keeps the scope', () => {
-    expect(asWorker({ printStage: 'not-printed' }).$or).toEqual(SCOPE);
+    expect(asWorker({ printStage: 'not-printed' }).factoryId).toBe(OWN_LOCK);
   });
 
   it.each(NONE_FACETS)('%s with __none__ + a real value keeps the scope', (_name, q) => {
-    expect(asWorker(q).$or).toEqual(SCOPE);
+    expect(asWorker(q).factoryId).toBe(OWN_LOCK);
   });
 
   it('search + every facet at once still keeps the scope', () => {
     const all = Object.assign({ search: 'ABC-123', printStage: 'not-printed' }, ...NONE_FACETS.map(([, q]) => q));
-    expect(asWorker(all).$or).toEqual(SCOPE);
+    expect(asWorker(all).factoryId).toBe(OWN_LOCK);
+  });
+
+  it('transferStatus=transferred-in:<other factory> cannot replace the lock', () => {
+    const f = asWorker({ transferStatus: 'transferred-in:FACTORY_OTHER' });
+    expect(f.factoryId).toBe(OWN_LOCK); // assigning it used to swap the lock for the other factory
+    expect(f.$and).toContainEqual({ factoryId: 'FACTORY_OTHER' }); // OWN AND OTHER → empty
+  });
+
+  it('Admin transferred-in still selects that factory directly', () => {
+    expect(asAdmin({ transferStatus: 'transferred-in:FACTORY_OTHER' }).factoryId).toBe('FACTORY_OTHER');
   });
 
   it('unmapped=true no longer replaces an existing $and', () => {
@@ -114,9 +131,10 @@ describe('3b. explicit ?factoryId can only NARROW a Fulfillment factory lock', (
     expect(ands(f)).toContainEqual({ factoryId: OTHER }); // OWN AND OTHER → empty
   });
 
-  it('other-stage worker (lock = $or): scope $or kept, other factory ANDed', () => {
+  it('other-stage worker (lock = factoryId equality too): lock kept, other factory ANDed', () => {
     const f = build({ factoryId: OTHER }, RoleType.Fulfillment, 'u1', OWN, FulfillmentStage.Press);
-    expect(f.$or).toEqual([{ factoryId: OWN }, { originalFactoryId: OWN }]);
+    expect(f.factoryId).toBe(OWN);
+    expect(f.$or).toBeUndefined();
     expect(ands(f)).toContainEqual({ factoryId: OTHER });
   });
 

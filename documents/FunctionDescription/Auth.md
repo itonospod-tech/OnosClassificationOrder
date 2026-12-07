@@ -116,7 +116,7 @@ Chi tiết cơ chế:
 - CRUD user
 - Field: `email`, `fullName`, `password` (bcryptjs hash), `roleType`, `customRoleId`, `departmentId`, `isActive`, `factoryId?` (ref FactoryEntity), `telegramChatId?`, `hireDate?`
 - Endpoint: `/v1/users` (GET list, POST create, PATCH :id, DELETE :id)
-- **`factoryId` required khi role=Fulfillment** (BE validate trong `createUser` + `adminUpdateUser`; throw 400 nếu thiếu). Per-factory scope: Fulfillment user chỉ thấy đơn ở `factoryId` hoặc `originalFactoryId` của mình (xem `Orders.md §7`)
+- **`factoryId` required khi role=Fulfillment** (BE validate trong `createUser` + `adminUpdateUser`; throw 400 nếu thiếu). Per-factory scope: Fulfillment user chỉ thấy đơn ĐANG ở `factoryId` của mình ở danh sách đơn / My Tasks / quét mã (Dashboard + Tổng quan theo ngày vẫn gồm đơn gốc xưởng mình đã chuyển đi) (xem `Orders.md §7`)
 - `telegramChatId` + `hireDate` dùng cho `/designer/team` page (Designer/DesignerLeader role)
 - **`roleId` dùng `RefIDZod` chứ KHÔNG dùng `IDZod`** (`packages/shared/constants/common-zod.ts`): bảng `roles` có bản ghi `_id` đặt tay (`role_admin` 10 ký tự, `role_seller_manager` 19) bên cạnh các mã 16 ký tự sinh tự động. Ràng buộc `IDZod` (đúng 16 ký tự) làm **không tạo được user Admin/SellerManager** qua giao diện — dropdown vẫn liệt kê nhưng lưu là báo `roleId - String must be exactly 16 characters long`. Sự tồn tại của role vẫn được `UserService.createUser`/`adminUpdateUser` kiểm ở tầng dưới (`Invalid role`).
 - `getUserById` projection bao gồm: `_id, status, email, fullName, departmentId, factoryId, fulfillmentStage, telegramChatId, hireDate, role, customRole, rateLimitBypass, forcePassChange` — đảm bảo `AuthUser()` decorator có đủ field cho visibility filter

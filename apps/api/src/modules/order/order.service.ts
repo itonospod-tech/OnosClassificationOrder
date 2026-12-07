@@ -1408,14 +1408,12 @@ export class OrderService implements OnModuleInit {
       } else {
         filter.inProductionAt = hasDateOverride ? buildRange() : { $gte: startOfWindow, $lte: endOfToday };
         filter.readyForFulfill = true;
-        // Per-factory scope: thấy đơn đang ở xưởng mình HOẶC đơn đã transfer từ
-        // xưởng mình đi nơi khác (origin = mình). Nếu user chưa gán factoryId →
-        // trả empty thay vì rò rỉ data.
-        if (fulfillmentFactoryId) {
-          filter.$or = [{ factoryId: fulfillmentFactoryId }, { originalFactoryId: fulfillmentFactoryId }];
-        } else {
-          filter.factoryId = '__no_factory__';
-        }
+        // Per-factory scope: CHỈ đơn ĐANG ở xưởng mình (equality `factoryId`), giống
+        // nhánh In ở trên. KHÔNG gồm `originalFactoryId`: đơn đã chuyển sang xưởng
+        // khác thì hàng nằm ở xưởng kia — hiện cả ở xưởng gốc làm công nhân 2 xưởng
+        // thấy lẫn hàng của nhau (07/12/2026). Đơn chuyển đi vẫn theo dõi được ở
+        // Dashboard/tổng quan (giữ scope gốc). Chưa gán factoryId → trả empty.
+        filter.factoryId = fulfillmentFactoryId || '__no_factory__';
       }
     } else if (hasDateOverride) {
       filter.inProductionAt = buildRange();
@@ -1593,8 +1591,8 @@ export class OrderService implements OnModuleInit {
    * already carries the role's visibility scope.
    *
    * Fulfillment is locked to its own factory by `buildVisibilityFilter` — as `factoryId`
-   * equality (print stage, or `__no_factory__` when the user has no factory) or as an
-   * `$or` with `originalFactoryId`. An explicit factory may only NARROW that scope, so it
+   * equality on every stage (or `__no_factory__` when the user has no factory). An
+   * explicit factory may only NARROW that scope, so it
    * is ANDed: picking another factory in the header returns nothing instead of that
    * factory's orders. Assigning it used to replace the lock, and `GET /factories/options`
    * hands every staff member the full factory list, so one click leaked another factory.
@@ -1920,7 +1918,9 @@ export class OrderService implements OnModuleInit {
         filter.$expr = { $eq: ['$originalFactoryId', '$factoryId'] };
       } else if (tok.startsWith('transferred-in:')) {
         const fid = tok.slice('transferred-in:'.length);
-        filter.factoryId = fid;
+        // Fulfillment bị khóa xưởng bằng equality `factoryId` → gán thẳng sẽ GHI ĐÈ
+        // khóa (lộ đơn xưởng khác). `applyExplicitFactory` chỉ THU HẸP với worker.
+        this.applyExplicitFactory(filter, fid, roleName);
         filter.$expr = { $ne: ['$originalFactoryId', '$factoryId'] };
       } else if (tok.startsWith('transferred-out:')) {
         const fid = tok.slice('transferred-out:'.length);
@@ -7861,8 +7861,8 @@ export class OrderService implements OnModuleInit {
    *
    * Visibility:
    *   - Designer (sub): chỉ thấy đơn `assignee = user._id`.
-   *   - Fulfillment: chỉ thấy đơn `factoryId = user.factoryId` HOẶC
-   *     `originalFactoryId = user.factoryId`.
+   *   - Fulfillment: chỉ thấy đơn ĐANG ở xưởng mình (`factoryId = user.factoryId`).
+   *     Đơn đã chuyển sang xưởng khác → 404 như đơn ngoài xưởng (hàng không ở đây).
    *   - Roles khác: full access.
    *
    * Throws:
@@ -7893,8 +7893,7 @@ export class OrderService implements OnModuleInit {
       }
     } else if (roleName === RoleType.Fulfillment) {
       const factoryId = (doc as { factoryId?: string }).factoryId;
-      const originalFactoryId = (doc as { originalFactoryId?: string }).originalFactoryId;
-      if (!fulfillmentFactoryId || (factoryId !== fulfillmentFactoryId && originalFactoryId !== fulfillmentFactoryId)) {
+      if (!fulfillmentFactoryId || factoryId !== fulfillmentFactoryId) {
         throw new NotFoundException('Đơn không thuộc xưởng của bạn.');
       }
     }
