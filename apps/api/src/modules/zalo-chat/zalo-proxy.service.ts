@@ -7,7 +7,7 @@ import { createZaloProxyHandler, createZaloSocketProxyHandler } from '@zero-126/
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { ApiConfigService } from '../../shared/services/api-config.service';
-import { TELEGRAM_PROXY_PREFIX, ZALO_PROXY_PREFIX } from './zalo-chat.constants';
+import { TELEGRAM_PROXY_PREFIX, TG_USER_ENGINE_PREFIX, TG_USER_PROXY_PREFIX, ZALO_PROXY_PREFIX } from './zalo-chat.constants';
 import { ZaloChatService } from './zalo-chat.service';
 
 type Handler = (req: Request, ctx?: { params?: Promise<{ path?: string[] }> }) => Promise<Response>;
@@ -35,6 +35,8 @@ export class ZaloProxyService implements OnModuleInit {
   private socket!: Record<string, Handler>;
   /** Khu Telegram: CÙNG factory, chỉ khác tiền tố phía engine (gói 1.44.1). */
   private telegram!: Record<string, Handler>;
+  /** Telegram cá nhân (gói 1.53.8): đường app `/api/tg-user` → engine `/api/tg-user/public`. */
+  private tgUser!: Record<string, Handler>;
 
   constructor(
     private readonly adapterHost: HttpAdapterHost,
@@ -56,6 +58,7 @@ export class ZaloProxyService implements OnModuleInit {
     this.rest = createZaloProxyHandler(opts) as unknown as Record<string, Handler>;
     this.socket = createZaloSocketProxyHandler(opts) as unknown as Record<string, Handler>;
     this.telegram = createZaloProxyHandler({ ...opts, enginePrefix: TELEGRAM_PROXY_PREFIX }) as unknown as Record<string, Handler>;
+    this.tgUser = createZaloProxyHandler({ ...opts, enginePrefix: TG_USER_ENGINE_PREFIX }) as unknown as Record<string, Handler>;
 
     if (!url || !secret) {
       this.logger.warn('[zalo-chat] chưa cấu hình ZALO_ENGINE_URL/ZALO_ENGINE_SECRET — màn chat sẽ báo lỗi cấu hình.');
@@ -73,12 +76,12 @@ export class ZaloProxyService implements OnModuleInit {
 
     const fastify = adapter.getInstance<FastifyInstance>();
     fastify.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
-      const tien = [ZALO_PROXY_PREFIX, TELEGRAM_PROXY_PREFIX].find((p) => req.url === p || req.url.startsWith(`${p}/`));
+      const tien = [ZALO_PROXY_PREFIX, TELEGRAM_PROXY_PREFIX, TG_USER_PROXY_PREFIX].find((p) => req.url === p || req.url.startsWith(`${p}/`));
       if (!tien) return;
       await this.chuyenTiep(req, reply, tien);
     });
     this.logger.log(
-      `[zalo-chat] proxy sẵn sàng tại ${ZALO_PROXY_PREFIX}/* và ${TELEGRAM_PROXY_PREFIX}/* → ${url || '(chưa cấu hình)'}`,
+      `[zalo-chat] proxy sẵn sàng tại ${ZALO_PROXY_PREFIX}/*, ${TELEGRAM_PROXY_PREFIX}/* và ${TG_USER_PROXY_PREFIX}/* → ${url || '(chưa cấu hình)'}`,
     );
   }
 
@@ -88,11 +91,12 @@ export class ZaloProxyService implements OnModuleInit {
     // Giải mã từng đoạn: handler của nhà cung cấp mã hoá lại khi dựng URL đích,
     // giống hệt cách Next đưa `params.path` vào (đã giải mã).
     const doan = doanSau ? doanSau.split('/').map((s) => decodeURIComponent(s)) : [];
-    const laTelegram = tienTo === TELEGRAM_PROXY_PREFIX;
+    const laTgUser = tienTo === TG_USER_PROXY_PREFIX;
+    const laTelegram = tienTo === TELEGRAM_PROXY_PREFIX || laTgUser;
     // Telegram chưa có đường socket riêng — thời gian thực vẫn đi qua socket Zalo.
     const laSocket = !laTelegram && doan[0] === 'socket';
 
-    const co = laTelegram ? this.telegram : laSocket ? this.socket : this.rest;
+    const co = laTgUser ? this.tgUser : laTelegram ? this.telegram : laSocket ? this.socket : this.rest;
     const handler = co[req.method] as Handler | undefined;
     if (!handler) {
       await reply.status(405).send({ error: 'method_not_allowed' });
