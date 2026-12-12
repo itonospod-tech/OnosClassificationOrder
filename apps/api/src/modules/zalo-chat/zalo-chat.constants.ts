@@ -21,8 +21,16 @@ export const ZALO_PROXY_PREFIX = '/api/zalo-multi';
  */
 export const TELEGRAM_PROXY_PREFIX = '/api/telegram';
 
-/** Hai đường proxy dùng chung một cookie phiên. */
-export const ZALO_COOKIE_PATHS = [ZALO_PROXY_PREFIX, TELEGRAM_PROXY_PREFIX] as const;
+/**
+ * Telegram CÁ NHÂN (gói 1.53.8, SDK `telegramUser`): giao diện gọi `/api/tg-user/...`,
+ * engine nhận ở `/api/tg-user/public/...`. Đường app KHÔNG được chứa đoạn `public`
+ * (proxy coi là cửa khoá API, bỏ phiên ⇒ 401) — xem CHANGELOG zalo-sdk.
+ */
+export const TG_USER_PROXY_PREFIX = '/api/tg-user';
+export const TG_USER_ENGINE_PREFIX = '/api/tg-user/public';
+
+/** Các đường proxy dùng chung một cookie phiên. */
+export const ZALO_COOKIE_PATHS = [ZALO_PROXY_PREFIX, TELEGRAM_PROXY_PREFIX, TG_USER_PROXY_PREFIX] as const;
 
 /**
  * Cookie mang danh tính người dùng cho các lời gọi của SDK.
