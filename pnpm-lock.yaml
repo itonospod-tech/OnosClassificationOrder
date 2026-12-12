@@ -65,7 +65,7 @@ importers:
         version: 7.0.0
       turbo:
         specifier: latest
-        version: 2.11.13
+        version: 2.11.14
 
   apps/api:
     dependencies:
@@ -160,8 +160,8 @@ importers:
         specifier: ^3.37.0
         version: 3.37.0(@nestjs/common@10.3.5)(@nestjs/core@10.2.7)(rxjs@7.8.1)(zod@3.22.4)
       '@zero-126/zalo-sdk':
-        specifier: ^1.53.4
-        version: 1.53.4(react@18.3.1)(socket.io-client@4.8.3)
+        specifier: ^1.53.8
+        version: 1.53.8(react@18.3.1)(socket.io-client@4.8.3)
       axios:
         specifier: ^1.4.0
         version: 1.6.8
@@ -637,11 +637,11 @@ importers:
         specifier: ^3.14.5
         version: 3.14.5(react-dom@18.2.0)(react@18.2.0)
       '@zero-126/zalo-sdk':
-        specifier: ^1.53.4
-        version: 1.53.4(react@18.2.0)(socket.io-client@4.8.3)
+        specifier: ^1.53.8
+        version: 1.53.8(react@18.2.0)(socket.io-client@4.8.3)
       '@zero-126/zalo-ui':
-        specifier: ^1.53.4
-        version: 1.53.4(@types/react-dom@18.2.21)(@types/react@18.3.0)(@zero-126/zalo-sdk@1.53.4)(react-dom@18.2.0)(react@18.2.0)
+        specifier: ^1.53.8
+        version: 1.53.8(@types/react-dom@18.2.21)(@types/react@18.3.0)(@zero-126/zalo-sdk@1.53.8)(react-dom@18.2.0)(react@18.2.0)
       axios:
         specifier: ^1.4.0
         version: 1.6.8
@@ -9052,48 +9052,48 @@ packages:
   /@tsconfig/node16@1.0.4:
     resolution: {integrity: sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==}
 
-  /@turbo/darwin-64@2.11.13:
-    resolution: {integrity: sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w==}
+  /@turbo/darwin-64@2.11.14:
+    resolution: {integrity: sha512-ti7YYdhZf2RemBVwDAl1fp3GfpnmSX/mT6tfMzAroFhg6r/b4fB+bTUGLCH8sHDe4Bg2uy91mM4ASsrc84NDRg==}
     cpu: [x64]
     os: [darwin]
     requiresBuild: true
     dev: false
     optional: true
 
-  /@turbo/darwin-arm64@2.11.13:
-    resolution: {integrity: sha512-YFJPayVNlhSPRIZSeERiZYGKKqPs6N6qGhim8J3GtBdv5ZjUNF1ixfnAAyCVTqFEnMSkn1W7F0Y07kca8EjWsg==}
+  /@turbo/darwin-arm64@2.11.14:
+    resolution: {integrity: sha512-4kT3JrXkyn9DHvBmwkFJBxN1uz83cXoHl/JSlwyi2QADpVhb63Wj8ItRFNssOQcIl5siU44EL0eiXz7JIBQrng==}
     cpu: [arm64]
     os: [darwin]
     requiresBuild: true
     dev: false
     optional: true
 
-  /@turbo/linux-64@2.11.13:
-    resolution: {integrity: sha512-R5RIQflV4ffBDNuUwjmtmzIr6Y2UeyeeHTtultYF7cnFn3tG1RZ4GRBlpjUhHB6JxuR7l1B450hlbzdtlD3ghg==}
+  /@turbo/linux-64@2.11.14:
+    resolution: {integrity: sha512-AqmDeAQy8w4ABe4PQ9letFbE6OW/2VZu+O6yG9mxTPoXtc4kMR3sG6k4oJnzrt01bc7S5csVgxL80zqbp8NMOA==}
     cpu: [x64]
     os: [android, linux]
     requiresBuild: true
     dev: false
     optional: true
 
-  /@turbo/linux-arm64@2.11.13:
-    resolution: {integrity: sha512-AwV8pVO/cH/lwx1B7SGfzUA/3e6vmPaygFp9NOSRESs6t3Wr63zrBuXlluDogAOIxIMlHDB2ZbBueDsBnQxh2Q==}
+  /@turbo/linux-arm64@2.11.14:
+    resolution: {integrity: sha512-iOWbqKASlqtE0hvOAgvdxZkAeC/oeZIzkGNpwjXFHZh+VpGo83PkB5e+LHY04f0/0xxOfCTD75fQ4QCKjGk6Mw==}
     cpu: [arm64]
     os: [android, linux]
     requiresBuild: true
     dev: false
     optional: true
 
-  /@turbo/windows-64@2.11.13:
-    resolution: {integrity: sha512-PGXYTaFaN3FZloe4RffNGJmfB+TIWlqQgKK1PVyKwPN+PUzxGa+byxHBWFHredMaVbnUc6L/F6/QR4iHyM/wug==}
+  /@turbo/windows-64@2.11.14:
+    resolution: {integrity: sha512-Yg1b0RZLzcahJiaJKkYdPkFzZjrNBoffe+3moSXsXlHQQD5SW7hrn6xLhwtRdUCjK3wmQbaM9Dt/vKoNun2O5Q==}
     cpu: [x64]
     os: [win32]
     requiresBuild: true
     dev: false
     optional: true
 
-  /@turbo/windows-arm64@2.11.13:
-    resolution: {integrity: sha512-YdRHWstBUHWt/eChOEM4f9LT0dPiWK5SNgtV77bLCr3JNke9M5E7metqelNYj+tXe36dH0BZrk2CMnFlWqHKng==}
+  /@turbo/windows-arm64@2.11.14:
+    resolution: {integrity: sha512-jPN+YTn5XkP7OY8Wh2qhdbF4XuBCFjIJDAwse2Vp3hHVCxGnosnKYr4bf7Mm1qECxWdeipFObb9WMhA3fvhEAA==}
     cpu: [arm64]
     os: [win32]
     requiresBuild: true
@@ -10183,8 +10183,8 @@ packages:
   /@xtuc/long@4.2.2:
     resolution: {integrity: sha512-NuHqBY1PB/D8xU6s/thBgOAiAP7HOYDQ32+BFZILJ8ivkUkAHQnWfn6WhL79Owj1qmUnoN/YPhktdIoucipkAQ==}
 
-  /@zero-126/zalo-sdk@1.53.4(react@18.2.0)(socket.io-client@4.8.3):
-    resolution: {integrity: sha512-MzBKAY9NdsMIt3wV0MEvt3Cce9+2+aNq/SHovjL955K+js5Q/LhK5IC0E2X1k34ZqxulUG1ZFQpdgAvmRNPFew==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-sdk/1.53.4/230ba3fecfa98f23f42c92c43041f8f01c7070cf}
+  /@zero-126/zalo-sdk@1.53.8(react@18.2.0)(socket.io-client@4.8.3):
+    resolution: {integrity: sha512-urTGQ3FKdtE5vbxhIsNtFQQbNpDrZe/h7bcQ8tYDFtHt/dF8g4yvcoA0PuvAv1G3vWdTQ/JUlQcR6hQBctpoxQ==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-sdk/1.53.8/9819f3f56c47a45c9ae13d7efe8fbf0f6b751ce8}
     peerDependencies:
       react: '>=18'
       socket.io-client: ^4.8.0
@@ -10193,8 +10193,8 @@ packages:
       socket.io-client: 4.8.3
     dev: false
 
-  /@zero-126/zalo-sdk@1.53.4(react@18.3.1)(socket.io-client@4.8.3):
-    resolution: {integrity: sha512-MzBKAY9NdsMIt3wV0MEvt3Cce9+2+aNq/SHovjL955K+js5Q/LhK5IC0E2X1k34ZqxulUG1ZFQpdgAvmRNPFew==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-sdk/1.53.4/230ba3fecfa98f23f42c92c43041f8f01c7070cf}
+  /@zero-126/zalo-sdk@1.53.8(react@18.3.1)(socket.io-client@4.8.3):
+    resolution: {integrity: sha512-urTGQ3FKdtE5vbxhIsNtFQQbNpDrZe/h7bcQ8tYDFtHt/dF8g4yvcoA0PuvAv1G3vWdTQ/JUlQcR6hQBctpoxQ==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-sdk/1.53.8/9819f3f56c47a45c9ae13d7efe8fbf0f6b751ce8}
     peerDependencies:
       react: '>=18'
       socket.io-client: ^4.8.0
@@ -10203,10 +10203,10 @@ packages:
       socket.io-client: 4.8.3
     dev: false
 
-  /@zero-126/zalo-ui@1.53.4(@types/react-dom@18.2.21)(@types/react@18.3.0)(@zero-126/zalo-sdk@1.53.4)(react-dom@18.2.0)(react@18.2.0):
-    resolution: {integrity: sha512-9v1HK6bRNqzN7mczli2pKHx6Ikd4CKRGsBeoLptSrJz7WmdudLrpmB1PMOY8agqmggOLqjmxPItCM2FIfoLPyg==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-ui/1.53.4/875ba036f283a0933136d3c63aa5d0aa47111920}
+  /@zero-126/zalo-ui@1.53.8(@types/react-dom@18.2.21)(@types/react@18.3.0)(@zero-126/zalo-sdk@1.53.8)(react-dom@18.2.0)(react@18.2.0):
+    resolution: {integrity: sha512-oTRL0vGX6TvfM2jrFfrtKGe0Kt0nN3wRa3ZAZnxqXOz5GNW5Lj9o7h342MOMx5mH2qLqerdTVpkIVtmPlDbjfw==, tarball: https://npm.pkg.github.com/download/@zero-126/zalo-ui/1.53.8/f4bdac880c4280671aaf8d697d441151352ee9a2}
     peerDependencies:
-      '@zero-126/zalo-sdk': 1.53.4
+      '@zero-126/zalo-sdk': 1.53.8
       next: '>=14'
       react: '>=18'
       react-dom: '>=18'
@@ -10226,7 +10226,7 @@ packages:
       '@radix-ui/react-slot': 1.3.3(@types/react@18.3.0)(react@18.2.0)
       '@radix-ui/react-tabs': 1.1.21(@types/react-dom@18.2.21)(@types/react@18.3.0)(react-dom@18.2.0)(react@18.2.0)
       '@radix-ui/react-tooltip': 1.2.16(@types/react-dom@18.2.21)(@types/react@18.3.0)(react-dom@18.2.0)(react@18.2.0)
-      '@zero-126/zalo-sdk': 1.53.4(react@18.2.0)(socket.io-client@4.8.3)
+      '@zero-126/zalo-sdk': 1.53.8(react@18.2.0)(socket.io-client@4.8.3)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       date-fns: 4.4.0
@@ -21742,16 +21742,16 @@ packages:
       safe-buffer: 5.2.1
     dev: false
 
-  /turbo@2.11.13:
-    resolution: {integrity: sha512-2EZ8StW6tqaj71HGF60oUOmJrPQHidmZ5dcwv2VORofya9JthVrfZhxbzRMx/QxjPwYi754i2h5RFsZSDzpnaQ==}
+  /turbo@2.11.14:
+    resolution: {integrity: sha512-Gbr1JioMrSQDTDOsDiyTslb5SHtmsoG51U9N10umeX/in6wvQL0Ph978WyMR1e4nc6L9j/xPFLdq/wMJRuEHbw==}
     hasBin: true
     optionalDependencies:
-      '@turbo/darwin-64': 2.11.13
-      '@turbo/darwin-arm64': 2.11.13
-      '@turbo/linux-64': 2.11.13
-      '@turbo/linux-arm64': 2.11.13
-      '@turbo/windows-64': 2.11.13
-      '@turbo/windows-arm64': 2.11.13
+      '@turbo/darwin-64': 2.11.14
+      '@turbo/darwin-arm64': 2.11.14
+      '@turbo/linux-64': 2.11.14
+      '@turbo/linux-arm64': 2.11.14
+      '@turbo/windows-64': 2.11.14
+      '@turbo/windows-arm64': 2.11.14
     dev: false
 
   /type-check@0.4.0:
