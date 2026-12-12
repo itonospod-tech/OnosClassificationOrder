@@ -12,7 +12,7 @@
 # Chạy:  cd docker/zalo-engine && docker compose up -d     (cần ./.env, xem .env.example)
 services:
   zalo-engine:
-    image: ghcr.io/zero-126/zalo-engine@sha256:91c0bbe6b584392ca7d87464ef7cb03ac01c7033825734e35eab451fcdbfa819
+    image: ghcr.io/zero-126/zalo-engine@sha256:dffe927a9e0099e2a6bf78dcc84356d8ca5ddc37616bb7fc204d2cdca63c8edf
     container_name: onos-zalo-engine
     restart: unless-stopped
     environment:
@@ -24,6 +24,8 @@ services:
       # Bật khu Telegram (engine 20260909 trở đi). Không đặt = khu này tắt và
       # giao diện hiện đúng câu "đặt TELEGRAM_ENABLED=1 cho engine rồi khởi động lại".
       TELEGRAM_ENABLED: '1'
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH}
       # Tên miền công khai để engine TỰ ghép `mcpUrl` khi cấp khoá API. Không đặt
       # thì `POST /api/zalo-multi/public/keys` trả `mcp: null` + `mcpUrl: null`,
       # bên gọi phải tự ghép URL. Chỉ là chuỗi engine in ra — KHÔNG mở thêm cổng
